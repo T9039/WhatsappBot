@@ -165,6 +165,24 @@ updates:
       - dependencies
       - javascript
 
+  # The sticker bot is a standalone runtime tree with its own lockfile.
+  - package-ecosystem: npm
+    directory: /sticker-bot
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
+      major:
+        update-types:
+          - major
+    labels:
+      - dependencies
+
   # The other SDKs ship runtime dependencies to their consumers (httpx, guzzle, gson), and their
   # published ranges admit whatever is current, so an advisory in one of them is a PR here, not a
   # surprise in a user's lockfile. These PRs touch sdk/**, so SDK CI gates each one. The Go client

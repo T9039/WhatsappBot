@@ -582,9 +582,9 @@ describe('the release and weekly audits fail when the audit cannot run', () => {
     expect(rootSteps(executableLinesConservative).length).toBeGreaterThan(0);
     // Every step that may run it, not only one that certainly does.
     expect(rootSteps(executableLines).some(step => step.env?.CHECK_AUDIT_REQUIRED !== undefined)).toBe(false);
-    // The other two trees fail on an outage, so a merge is not read as audited with only the root asked.
+    // The other non-root trees fail on an outage, so a merge is not read as audited with only the root asked.
     const others = auditSteps(ci, executableLines).filter(step => !rootSteps(executableLines).includes(step));
-    expect(others).toHaveLength(2);
+    expect(others).toHaveLength(3);
     expect(others.filter(step => step.env?.CHECK_AUDIT_REQUIRED !== '1')).toEqual([]);
   });
 });

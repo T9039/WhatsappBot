@@ -148,7 +148,7 @@ jobs:
         # advisory with no patched version can be excused BY ID in scripts/check-audit.mjs, with its
         # reason recorded, instead of lowering the bar for everything. The script also fails on an
         # allowlist entry whose advisory has gone, so a carve-out cannot outlive its cause. `npm
-        # audit` reads the lockfile alone, so none of the three trees need `npm ci` here.
+        # audit` reads the lockfile alone, so none of the dependency trees need `npm ci` here.
         run: npm run check:audit
 
       # The dashboard is a SECOND dependency tree, and it is the one that reaches a browser: its
@@ -175,6 +175,13 @@ jobs:
         env:
           CHECK_AUDIT_REQUIRED: '1'
         run: cd sdk/javascript && node ../../scripts/check-audit.mjs
+
+      # The sticker bot is a fourth dependency tree with its own lockfile, so it is audited
+      # separately from the root, dashboard and SDK trees.
+      - name: Security audit (sticker bot)
+        env:
+          CHECK_AUDIT_REQUIRED: '1'
+        run: cd sticker-bot && node ../scripts/check-audit.mjs
 
   test:
     name: Test
