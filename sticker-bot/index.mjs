@@ -347,3 +347,129 @@ async function stickerCommand(message, options) {
     });
   }
 }
+
+let queue = Promise.resolve();
+function enqueue(message, options) {
+  queue = queue
+    .then(() => stickerCommand(message, options))
+    .catch((error) => {
+      console.error('  failed:', error.message);
+      sendText(message.chatId, `!sticker failed: ${error.message.slice(0, 300)}`).catch(() => {});
+    });
+}
+
+const socket = io(`${BASE_URL}/events`, {
+  auth: { apiKey: API_KEY },
+  transports: ['websocket'],
+  reconnection: true,
+  reconnectionDelay: 1000,
+  reconnectionDelayMax: 10000,
+});
+
+// Non-blocking: the socket listeners below must attach before any await, or a fast 'connect'
+// would fire before its handler exists and the bot would never subscribe.
+void ensureBotIdentity();
+
+socket.on('connect', () => {
+  console.log(`connected to ${BASE_URL}/events`);
+  socket.emit('message', {
+    type: 'subscribe',
+    sessionId: SESSION_ID,
+    events: ['message.received', 'message.sent', 'message.edited'],
+    requestId: randomUUID(),
+  });
+});
+
+socket.on('disconnect', (reason) => console.log(`disconnected (${reason}); reconnecting...`));
+socket.on('connect_error', (error) => console.error('socket error:', error.message));
+
+socket.on('message', async (msg) => {
+  if (msg.type === 'error') {
+    console.error(`server error: ${msg.code}: ${msg.message}`);
+    return;
+  }
+  if (msg.type === 'subscribed') {
+    console.log(`subscribed to ${msg.events.join(', ')} for session ${msg.sessionId}`);
+    return;
+  }
+  if (msg.type !== 'event' || msg.payload?.sessionId !== SESSION_ID) return;
+
+  const data = msg.payload.data || {};
+
+  if (msg.payload.event === 'message.sent') {
+    learnBotIds(data);
+    return;
+  }
+  const event = msg.payload.event;
+  if ((event !== 'message.received' && event !== 'message.edited') || data.fromMe) return;
+  // WhatsApp delivers an edit as message.edited (same message, new text), not as a new message.
+  // That payload names the message messageId instead of id; everything else matches.
+  if (event === 'message.edited') data.id = data.messageId || data.id;
+  await handleCommand(data, event);
+});
+
+// A body already answered for this message id is skipped, so a re-fired delivery or a no-op
+// edit never double-replies — while an edit that changes the text into a valid command runs.
+const handledBodies = new Map();
+function alreadyHandled(data) {
+  const key = data.id;
+  if (!key) return false;
+  const seen = handledBodies.get(key);
+  handledBodies.set(key, data.body);
+  if (handledBodies.size > 1000) handledBodies.delete(handledBodies.keys().next().value);
+  return seen === data.body;
+}
+
+// An edited reply carries no quotedMessage on the wire; read the quote back from the stored
+// row so a reply-based !sticker still finds its image after the edit.
+async function hydrateQuote(data) {
+  try {
+    const response = await api(`${sessionPath}/messages?messageId=${encodeURIComponent(data.id)}&limit=1`);
+    const rows = await response.json();
+    const row = (Array.isArray(rows) ? rows : []).find((r) => r.waMessageId === data.id || r.id === data.id);
+    const quote = row?.metadata?.quotedMessage;
+    if (quote?.id) data.quotedMessage = { id: quote.id, body: quote.body ?? '' };
+  } catch {
+    // Without the quote the sticker command answers with the usage text; never block the edit.
+  }
+}
+
+async function handleCommand(data, event) {
+  if (alreadyHandled(data)) return;
+
+  let tokens = [];
+  try {
+    tokens = tokenize(String(data.body || ''));
+  } catch {
+    // An unterminated quote in the text is not a valid command.
+    return;
+  }
+  const from = data.author || data.from || data.chatId || 'unknown';
+
+  if (tokens.some((token) => token.toLowerCase() === HELP_COMMAND)) {
+    // In a DM there is nobody else to tag; in groups the bot must be @mentioned.
+    if (data.isGroup && !(await isBotMentioned(data))) {
+      console.log(`[${data.id}] ${from}: group ${HELP_COMMAND} without a bot mention — ignored`);
+      return;
+    }
+    console.log(`[${data.id}] ${from}: help requested${event === 'message.edited' ? ' (after edit)' : ''}`);
+    sendText(data.chatId, HELP_MENU, data.id).catch((error) => console.error('  help reply failed:', error.message));
+    return;
+  }
+
+  const parsed = parseCommand(data.body);
+  if (!parsed) return;
+
+  if (event === 'message.edited' && data.type === 'text' && !data.quotedMessage) await hydrateQuote(data);
+
+  console.log(
+    `[${data.id}] ${from}: ${String(data.body).slice(0, 120)} (${data.type})${event === 'message.edited' ? ' [edited]' : ''}`,
+  );
+
+  if (parsed.error || parsed.options?.help) {
+    const reply = parsed.error ? `!sticker: ${parsed.error}\n\n${USAGE}` : USAGE;
+    sendText(data.chatId, reply, data.id).catch((error) => console.error('  reply failed:', error.message));
+    return;
+  }
+  enqueue(data, parsed.options);
+}
