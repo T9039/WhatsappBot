@@ -124,13 +124,13 @@ describe('BaileysMessaging.setOnlinePresence', () => {
 
   it('publishes once the name has synced, though the socket was built before the account had one', async () => {
     const { messaging, sock } = makeMessaging('Synced Name');
-    // sock.user is the copy of creds.me taken when the socket was built, right after the link.
+    // The code reads authState.creds.me directly, not sock.user; keep the mock's user stale to prove it.
     sock.user = {};
     await messaging.setOnlinePresence(false);
     expect(sock.sendPresenceUpdate).toHaveBeenCalledWith('unavailable');
   });
 
-  it('refuses while the live credentials have no name, whatever the build-time copy holds', async () => {
+  it('refuses while the live credentials have no name, whatever sock.user holds', async () => {
     const { messaging, sock } = makeMessaging(null);
     sock.user = { name: 'Stale' };
     await expect(messaging.setOnlinePresence(true)).rejects.toBeInstanceOf(EngineNotReadyError);

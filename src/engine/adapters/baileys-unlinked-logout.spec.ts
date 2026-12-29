@@ -10,11 +10,11 @@ import { BaileysLifecycle, type BaileysLifecycleHost } from './baileys-lifecycle
 
 /**
  * Logout of a session whose socket has no linked device. The device is read from the socket's live
- * credentials: `sock.user` is a copy of `creds.me` taken when the socket was built, so it is still unset on the
- * socket that just paired, and stays unset when a pairing-code request writes `creds.me` before the code is
- * entered. Only a completed link writes `creds.account`. Credentials without it name no device on WhatsApp's
- * side, unless the auth store moved an unreadable creds.json aside (`corrupt-*` in the auth dir): then the
- * device those credentials belong to may still be linked and the logout stays an incomplete unlink.
+ * credentials (`authState.creds.me`, which `sock.user` also views through a getter): a pairing-code request
+ * writes `creds.me` before the code is entered, while only a completed link writes `creds.account`.
+ * Credentials without it name no device on WhatsApp's side, unless the auth store moved an unreadable
+ * creds.json aside (`corrupt-*` in the auth dir): then the device those credentials belong to may still be
+ * linked and the logout stays an incomplete unlink.
  */
 describe('Baileys logout without a linked device', () => {
   let authPath: string;
@@ -37,8 +37,10 @@ describe('Baileys logout without a linked device', () => {
       getOnCredentialTeardownStarted: noCallback,
     } as unknown as BaileysLifecycleHost;
     const sock = {
-      // Copied from creds.me when the socket was built from credentials that had none.
-      user: undefined,
+      // The real socket exposes sock.user as a live getter over authState.creds.me.
+      get user() {
+        return creds.me;
+      },
       authState: { creds },
       ws: { isOpen: true },
       query: jest.fn().mockResolvedValue({ tag: 'iq', attrs: { type: 'result' } }),

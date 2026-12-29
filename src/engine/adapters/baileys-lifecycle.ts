@@ -613,7 +613,7 @@ export class BaileysLifecycle {
         // payload, the app-state external blobs, and a URL handed to a send (a product card image).
         // Without it they leave direct from the host IP even on a proxied session. `{}` is Baileys' own
         // default for the key, and is what an unproxied session gets.
-        options: (fetchDispatcher ? { dispatcher: fetchDispatcher } : {}) as RequestInit,
+        options: fetchDispatcher ? { dispatcher: fetchDispatcher } : {},
         // Enable the initial sync. Baileys defaults `shouldSyncHistoryMessage` to `() => !!syncFullHistory`,
         // so leaving both unset disables ALL history + app-state sync - no contacts, chats, recent history,
         // or lid->phone mappings ever arrive (the address-book app-state sync only runs once history sync is
@@ -1131,7 +1131,7 @@ export class BaileysLifecycle {
       this.cancelPairingWindow();
       this.qrCode = null;
       this.phoneNumber = this.host.extractPhone(this.sock?.user?.id);
-      // The live credentials: sock.user is the copy of creds.me made when the socket was built.
+      // The live credentials: sock.user reads authState.creds.me, which creds.update replaces in place.
       this.pushName = this.sock?.authState?.creds?.me?.name ?? null;
       // The account's own lid<->phone pair. Baileys stores it in its own mapping without emitting
       // lid-mapping.update, and an account whose only traffic is API sends never sees it on a message
@@ -1458,8 +1458,7 @@ export class BaileysLifecycle {
       // at all when creds.me is unset, so a resolved promise proves nothing about the unlink. Use
       // the public query() surface against the pinned `remove-companion-device` node instead.
       const b = await this.loadLib();
-      // The live credentials, not sock.user: that is a copy of creds.me made when the socket was built, still
-      // unset on a socket that has just paired and is waiting for its restart.
+      // The live credentials: sock.user reads the same authState.creds.me through a getter in Baileys 7.3.
       const jid = sourceSock.authState?.creds?.me?.id;
       // creds.me alone names no device: a pairing-code request writes it before the code is entered, and only
       // a completed link writes creds.account, which every linked session holds (Baileys attaches it to
