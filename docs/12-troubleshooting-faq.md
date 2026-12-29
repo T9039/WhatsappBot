@@ -277,7 +277,7 @@ initialization deadline, without it.
 
 **Cause:** WhatsApp added a passkey (WebAuthn) step to its companion linking handshake for some
 accounts. That step is enforced server-side inside the linking frames, which live in the engine
-libraries; neither whatsapp-web.js 1.34.8 nor Baileys 7.0.0-rc14 implements it, and OpenWA passes the
+libraries; neither whatsapp-web.js 1.34.8 nor Baileys 7.3.1 implements it, and OpenWA passes the
 QR string and the pairing-code request straight through to those libraries. There is no OpenWA-side
 fix, and nothing on the client side changes the outcome: switching engine, using a pairing code instead
 of a QR, or presenting a different client identity (`BAILEYS_BROWSER_NAME` or otherwise) all end at the
@@ -316,7 +316,7 @@ keeps the name it was paired with until it is re-linked. See the phone-number pa
 - From the fifth attempt, `lastError` on `GET /api/sessions/{sessionId}` names the same stage
 
 **What a first login does:** once the link is accepted the device logs in on a new connection.
-WhatsApp confirms the login, and the engine then generates its pre-keys (812 with Baileys 7.0.0-rc14),
+WhatsApp confirms the login, and the engine then generates its pre-keys (812 with Baileys 7.3.1),
 writes each one to the session's auth directory with a flush to disk, uploads them in one request of
 about 40 KB and activates the connection. Only then is the session `ready`. On a healthy host all of
 that takes a few seconds; Baileys gives the pre-key step 30. The `stage` on the drop line says how far
@@ -778,7 +778,7 @@ had existed:
 | `registration`      | while the session waited for a QR scan or a pairing code                                                                                                               |
 | `linked`            | right after the link was accepted                                                                                                                                      |
 | `login_unconfirmed` | before WhatsApp confirmed a linked device's login                                                                                                                      |
-| `login_confirmed`   | after WhatsApp confirmed the login and before the session opened; in between the engine stores and uploads its pre-keys (812 on a first login with Baileys 7.0.0-rc14) |
+| `login_confirmed`   | after WhatsApp confirmed the login and before the session opened; in between the engine stores and uploads its pre-keys (812 on a first login with Baileys 7.3.1) |
 | `open`              | after the session had opened                                                                                                                                           |
 
 The restart WhatsApp asks for once it has accepted a link (close `515`) is expected, and is logged on
@@ -881,18 +881,11 @@ not recognise: see "Session stuck at `action_required`" above.
 - Startup logs contain `The installed whatsapp-web.js is missing N of OpenWA's install-time patches: …`,
   or the same line naming `@whiskeysockets/baileys`
 - One capability fails while everything around it works: an unnamed `500` from a single route,
-  a status media send that never arrives, an app-state
-  resync that never settles
-- On Baileys, the process exits with `TypeError: terminated` some seconds after an
-  `Inbound media download passed MEDIA_DOWNLOAD_TIMEOUT_MS` warning (the media-stream patch is missing)
-- On Baileys, the log repeats `Baileys connection dropped; reconnecting` with `statusCode=500` and
-  `reason=Stream Errored (ack)` about every 50 minutes, and the account may stop receiving until the
-  session is restarted (the status-ack patch is missing)
-- On Baileys, contact statuses never reach the status list of an account that receives them as
-  `<status>` stanzas (the status-ack patch is missing, or is the 0.30.1 revision, which only
-  acknowledged them)
+  a status media send that never arrives
+- On Baileys, a requested pairing code ends with the session closing on `QR refs attempts ended`
+  while the phone is still entering the code (the pairing patch is missing)
 
-**Cause:** OpenWA applies fourteen exact source transforms to its engine libraries at install time
+**Cause:** OpenWA applies nine exact source transforms to its engine libraries at install time
 (docs/29 §29.3). The Docker image runs them without `--best-effort`, so a source shape a patcher
 cannot recognise fails the image build. Source installs run the Puppeteer compatibility transform
 without best-effort too, because browser teardown depends on it. The other transforms use
@@ -913,17 +906,11 @@ node scripts/patch-wwebjs-media-id.js
 
 If a patcher answers with an unsupported-shape error instead of applying, the installed library has
 moved and the transform needs re-evaluating against it. Reinstalling will not help; open an issue
-quoting the message it printed. The one exception is `patch-baileys-pairing.js` saying the backport
-was cut short: an interrupted install left it half applied, and reinstalling `@whiskeysockets/baileys`
-(`rm -rf node_modules/@whiskeysockets/baileys && npm ci`) is the fix.
+quoting the message it printed.
 
-> A patch that never applied is not fatal on its own, with two exceptions: without
-> `patch-baileys-media-stream.js`, a Baileys media download abandoned at `MEDIA_DOWNLOAD_TIMEOUT_MS` or
-> the byte cap can end the process with `TypeError: terminated`, and without
-> `patch-baileys-status-ack.js`, an account that WhatsApp sends contact statuses to as `<status>`
-> stanzas drops its connection about every 50 minutes and stores none of them. Every other patch
-> affects only the capability it repairs and the rest of the gateway runs normally, which is why this
-> is easy to misread as a bug in one route.
+> A patch that never applied is not fatal on its own: every patch affects only the capability it
+> repairs and the rest of the gateway runs normally, which is why this is easy to misread as a bug
+> in one route.
 
 ### Issue: Reads on a large account fail with `did not answer ... in time` or `Runtime.callFunctionOn timed out`
 

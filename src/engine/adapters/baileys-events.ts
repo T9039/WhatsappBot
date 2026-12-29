@@ -167,7 +167,7 @@ export function keyChatIds(key: {
  * hosts. Baileys builds the address from the message as the sender composed it (`url`, or
  * `https://<host of url>` + `directPath`) and fetches it with no host check of its own, so anything
  * outside https://*.whatsapp.net on the default port is refused here. The node and the address are
- * resolved exactly as rc14's downloadMediaMessage and downloadContentFromMessage resolve them.
+ * resolved exactly as the library's downloadMediaMessage and downloadContentFromMessage resolve them.
  */
 export function isWhatsAppMediaSource(
   b: Pick<typeof BaileysLib, 'extractMessageContent' | 'getContentType'>,
@@ -2163,8 +2163,8 @@ export class BaileysEvents {
    * messages this account sent are reported, and only for those two chat kinds whichever way the list
    * reached this handler; receipts from the account's own linked devices are dropped. The event
    * buffer can merge several receipts of one participant into one entry, so each timestamp the entry
-   * carries becomes its own event. rc14 files a `played` receipt under `readTimestamp`, so on that
-   * version a voice note that was played reports `read`. A group message's receipts also feed
+   * carries becomes its own event. For group and status receipts, Baileys 7.3.1 files a `played`
+   * receipt under `readTimestamp`, so a voice note that was played reports `read`. A group message's receipts also feed
    * {@link GroupAckAggregator}, which reports the `delivered` and `read` acks Baileys raises for no group message.
    */
   handleMessageReceiptUpdate(
@@ -2412,7 +2412,7 @@ export class BaileysEvents {
   /**
    * Baileys `group.join-request`: someone asked to join a group the account admins (join-approval
    * on). Only action 'created' maps to the neutral join_request kind — the wwebjs event has no
-   * revoke/reject counterpart, so only the shared signal is surfaced. Upstream scope caveat: rc14
+   * revoke/reject counterpart, so only the shared signal is surfaced. Upstream scope caveat: Baileys 7.3.1
    * emits this event only from the NON_ADMIN_ADD stub (172); the direct self-request stub (144) is
    * unhandled with an upstream TODO (Utils/process-message.js), so an invite-link self-request
    * may produce no event on this engine — the REST list endpoint still sees it. The pn twins are
@@ -2816,7 +2816,8 @@ export class BaileysEvents {
     // Hold the stream handle in the outer scope so the timeout can destroy it. A genuine
     // download/read error still rejects (propagating to the caller's catch as before).
     let stream: (AsyncIterable<Buffer> & { destroy?: () => void }) | undefined;
-    // AbortController cancels the underlying HTTP fetch (via patch-baileys-media-signal) and any
+    // AbortController cancels the underlying HTTP fetch (`getHttpStream` forwards `options.signal`
+    // upstream since 7.3.1, where OpenWA's media-signal patch used to) and any
     // pending reuploadRequest when the deadline fires, the byte cap trips, or reading stops early.
     const abort = new AbortController();
     const abortReason = (): Error =>

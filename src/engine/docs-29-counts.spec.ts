@@ -231,8 +231,10 @@ describe('docs/29 counts match the capability matrix', () => {
     else if (spanning[1] !== across[1])
       wrong.push(`not-available span: 29.8 says ${spanning[1]}, 29.4 says ${across[1]}`);
 
-    // 29.8's wwjs patch-dependency count must match the ✅🔧ⁿ marks 29.4 actually carries. 🔧⁶ is the
-    // one baileys row-level mark, so it is excluded from the wwjs figure. The class spans every
+    // 29.8's wwjs patch-dependency count must match the ✅🔧ⁿ marks 29.4 actually carries. Every
+    // row-level mark is wwjs-side today: 🔧⁶ (newsletter-create) was the one baileys mark and
+    // retired with the 7.3.1 upgrade, and the filter below keeps that historical mark out of the
+    // wwjs figure should its row ever be reintroduced. The class spans every
     // superscript a patcher can carry rather than the ones that happen to be row-marked today: a
     // narrower class makes a NEW mark invisible here, so adding a patcher and marking its row would
     // read as drift in the claim rather than agreement.
