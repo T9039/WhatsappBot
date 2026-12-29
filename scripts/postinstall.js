@@ -23,8 +23,8 @@
  *      model's private id from the outgoing message so media sends work again, gated the same way.
  *   7. `node scripts/patch-wwebjs-send-error.js --best-effort` when present, making a failed send
  *      report what the page threw instead of `t: t`, gated the same way.
- *   8. `node scripts/patch-baileys-pairing.js --best-effort` when present, preserving pre-login
- *      notification ACKs and refreshing pairing credentials. A partial patch remains fatal.
+ *   8. `node scripts/patch-baileys-pairing.js --best-effort` when present, stopping the QR timer
+ *      once creds.me is set and clearing the timer left by an earlier pair-device flow.
  *      Steps 8-9 are the Baileys patches. Every patcher runs whenever its script is present,
  *      whatever ENGINE_TYPE is set to.
  *   9. `node scripts/patch-baileys-event-buffer.js --best-effort` when present, so the library's
