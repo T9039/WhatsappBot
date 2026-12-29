@@ -305,6 +305,26 @@ describe('Message send endpoints (e2e)', () => {
     );
   });
 
+  it('send-sticker with sound forwards the nested sound to the engine', async () => {
+    const sticker = Buffer.from('fake-webp').toString('base64');
+    const sound = Buffer.from('fake-sticker-sound').toString('base64');
+    await post('send-sticker', {
+      chatId: '628123@c.us',
+      base64: sticker,
+      mimetype: 'image/webp',
+      sound: { base64: sound, mimetype: 'audio/ogg; codecs=opus' },
+    }).expect(201);
+
+    expect(engine.sendStickerMessage).toHaveBeenLastCalledWith(
+      '628123@c.us',
+      expect.objectContaining({
+        data: sticker,
+        mimetype: 'image/webp',
+        sound: { mimetype: 'audio/ogg; codecs=opus', data: sound },
+      }),
+    );
+  });
+
   it('send-template renders the resolved template and sends it as text', async () => {
     const res = await post('send-template', {
       chatId: '628123@c.us',

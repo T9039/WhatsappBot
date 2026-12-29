@@ -53,6 +53,7 @@ import {
   ChatSummary,
   StatusPostOptions,
   StoredChatMessageLookup,
+  StickerInput,
 } from '../interfaces/whatsapp-engine.interface';
 import { EngineNotSupportedError } from '../../common/errors/engine-not-supported.error';
 import { EngineRefusedError } from '../../common/errors/engine-refused.error';
@@ -541,7 +542,7 @@ export class BaileysAdapter implements IWhatsAppEngine {
     return this.messaging.sendDocumentMessage(chatId, media);
   }
 
-  async sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
+  async sendStickerMessage(chatId: string, media: StickerInput): Promise<MessageResult> {
     return this.messaging.sendStickerMessage(chatId, media);
   }
 

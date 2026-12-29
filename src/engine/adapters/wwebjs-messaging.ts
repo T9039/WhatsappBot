@@ -7,6 +7,7 @@ import {
   ContactCard,
   DeliveryStatus,
   MediaInput,
+  StickerInput,
   MessageContact,
   MessageMediaFile,
   MessageReaction,
@@ -1438,8 +1439,11 @@ export class WwebjsMessaging {
     return this.resolvedResult(chatId, handed.to, toMessageResult(msg));
   }
 
-  async sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
+  async sendStickerMessage(chatId: string, media: StickerInput): Promise<MessageResult> {
     this.ensureReadyToSend();
+    if (media.sound) {
+      throw markNothingSent(new EngineNotSupportedError('sendStickerMessage(sound)'));
+    }
     // Sticker has its own send path (sendMediaAsSticker), not the sendMediaMessage funnel, but it
     // hits the same channel crash: for a channel wwjs drops the sticker form and runs processMediaData
     // with sendToChannel, which still ends at msg.avParams() (in `WWebJS.sendMessage`). Guard it too (#673).

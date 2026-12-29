@@ -6205,6 +6205,86 @@ describe('BaileysAdapter media sends', () => {
     );
   });
 
+  it('sendStickerMessage passes a sound track alongside the sticker', async () => {
+    const adapter = await ready();
+    const webp = Buffer.from(
+      'UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAf1ZQOCAwAAAA0AEAnQEqAQABAAFAJiWgAnS6AfgAA7AA/vLrf/zYFc1z7/f/0uD9Lg/S4P/SkAAA',
+      'base64',
+    );
+    const ogg = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(8), Buffer.from('OpusHead'), Buffer.alloc(520)]);
+    await adapter.sendStickerMessage('628111@s.whatsapp.net', {
+      mimetype: 'image/webp',
+      data: webp,
+      sound: { mimetype: 'audio/ogg; codecs=opus', data: ogg },
+    });
+    expect(fakeSock.sendMessage).toHaveBeenCalledWith(
+      '628111@s.whatsapp.net',
+      { sticker: webp, sound: ogg },
+      uploadOption(),
+    );
+  });
+
+  it('sendStickerMessage refuses a sound sticker to a channel before any socket write', async () => {
+    const adapter = await ready();
+    const webp = Buffer.from(
+      'UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAf1ZQOCAwAAAA0AEAnQEqAQABAAFAJiWgAnS6AfgAA7AA/vLrf/zYFc1z7/f/0uD9Lg/S4P/SkAAA',
+      'base64',
+    );
+    const ogg = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(8), Buffer.from('OpusHead'), Buffer.alloc(520)]);
+    const error = await adapter
+      .sendStickerMessage('120363999@newsletter', {
+        mimetype: 'image/webp',
+        data: webp,
+        sound: { mimetype: 'audio/ogg; codecs=opus', data: ogg },
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).toMatch(/channels, statuses or bots/);
+    expect(provesNothingSent(error)).toBe(true);
+    expect(fakeSock.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('sendStickerMessage refuses an unsupported sound format before the socket', async () => {
+    const adapter = await ready();
+    const webp = Buffer.from(
+      'UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAf1ZQOCAwAAAA0AEAnQEqAQABAAFAJiWgAnS6AfgAA7AA/vLrf/zYFc1z7/f/0uD9Lg/S4P/SkAAA',
+      'base64',
+    );
+    const error = await adapter
+      .sendStickerMessage('628111@s.whatsapp.net', {
+        mimetype: 'image/webp',
+        data: webp,
+        sound: { mimetype: 'audio/wav', data: Buffer.from('not a supported sticker sound') },
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).toMatch(/Ogg Opus or MP4\/M4A/);
+    expect(provesNothingSent(error)).toBe(true);
+    expect(fakeSock.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('sendStickerMessage turns a Baileys sound refusal into a 400 that proves nothing was sent', async () => {
+    const adapter = await ready();
+    const webp = Buffer.from(
+      'UklGRlgAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQUxQSAIAAAAAf1ZQOCAwAAAA0AEAnQEqAQABAAFAJiWgAnS6AfgAA7AA/vLrf/zYFc1z7/f/0uD9Lg/S4P/SkAAA',
+      'base64',
+    );
+    const ogg = Buffer.concat([Buffer.from('OggS'), Buffer.alloc(8), Buffer.from('OpusHead'), Buffer.alloc(520)]);
+    fakeSock.sendMessage.mockRejectedValueOnce(
+      new Boom('Sticker sound must be readable and at most 30 seconds long', { statusCode: 400 }),
+    );
+    const error = await adapter
+      .sendStickerMessage('628111@s.whatsapp.net', {
+        mimetype: 'image/webp',
+        data: webp,
+        sound: { mimetype: 'audio/ogg; codecs=opus', data: ogg },
+      })
+      .catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).toMatch(/at most 30 seconds/);
+    expect(provesNothingSent(error)).toBe(true);
+  });
+
   // A URL send is made by the gateway, not by the socket, so nothing else makes it follow the
   // session's egress proxy: the adapter has to hand its own proxy to the fetch (#1626).
   it('fetches a URL data string through the session proxy on a proxied session', async () => {

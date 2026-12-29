@@ -122,6 +122,8 @@ const CONDITIONAL_THROW_SITES: Readonly<Record<string, string>> = {
     'wwjs posts a status of every kind; it refuses only a request that carries recipients, because whatsapp-web.js has no way to limit a status to a list and would post it to the whole status-privacy audience of the account',
   'sendTextMessage(customPreview)':
     'wwjs sendTextMessage is supported; it refuses only when customPreview is passed, because whatsapp-web.js takes a boolean linkPreview and cannot represent a custom card',
+  'sendStickerMessage(sound)':
+    'wwjs sendStickerMessage is supported; it answers 501 only when sound is supplied, because whatsapp-web.js 1.34.8 has no sound-sticker support',
   'revokeGroupInviteCode(no reset job on this build)':
     'wwjs revokeGroupInviteCode is supported; it answers 501 only on a WhatsApp Web build that exports the invite reset job from neither WAWebGroupInviteJob nor WAWebGroupQueryJob, or that lacks the WAWebWidFactory.createWid the job takes its id from',
   'getGroupInviteCode(no invite code job on this build)':

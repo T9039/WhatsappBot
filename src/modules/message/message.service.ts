@@ -24,6 +24,7 @@ import {
   SendTextMessageDto,
   SendMediaMessageDto,
   SendAudioMessageDto,
+  SendStickerDto,
   SendAlbumMessageDto,
   MessageResponseDto,
   AlbumResponseDto,
@@ -396,7 +397,7 @@ export class MessageService implements PluginMessagePort {
     return this.sender.sendPoll(sessionId, dto);
   }
 
-  sendSticker(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+  sendSticker(sessionId: string, dto: SendStickerDto): Promise<MessageResponseDto> {
     return this.sender.sendSticker(sessionId, dto);
   }
 

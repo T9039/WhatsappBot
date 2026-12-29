@@ -97,6 +97,18 @@ export interface MediaInput extends Quotable {
   ptt?: boolean;
 }
 
+/** Sound attached to a sticker. Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds (Baileys only). */
+export interface StickerSoundInput {
+  mimetype: string;
+  /** Buffer, base64 or URL, like {@link MediaInput.data}. */
+  data: Buffer | string;
+}
+
+/** Media for a sticker send, optionally with the sound that plays with it. */
+export interface StickerInput extends MediaInput {
+  sound?: StickerSoundInput;
+}
+
 /**
  * Engine-neutral message type. Each adapter maps its library's native message-type tokens
  * (e.g. whatsapp-web.js `chat`/`ptt`/`vcard`) to this vocabulary at the adapter boundary,
@@ -1494,7 +1506,11 @@ export interface MessagingCapability {
 
   sendContactMessage(chatId: string, contact: ContactCard): Promise<MessageResult>;
 
-  sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult>;
+  /**
+   * Send a sticker. On Baileys `media.sound` attaches an Ogg Opus or MP4/M4A track (at most 1 MB and
+   * 30 seconds); Baileys only, and refused for channels, statuses and bots.
+   */
+  sendStickerMessage(chatId: string, media: StickerInput): Promise<MessageResult>;
 
   /**
    * Send photos as one WhatsApp album to a contact or group (a channel, status or broadcast list is refused): a

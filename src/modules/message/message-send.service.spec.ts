@@ -1421,6 +1421,61 @@ describe('MessageSendService', () => {
       });
       expect(mockEngine.sendStickerMessage).toHaveBeenCalled();
     });
+
+    it('passes an optional sound URL through to the engine', async () => {
+      await service.sendSticker('sess-1', {
+        chatId: 'test@c.us',
+        url: 'https://example.com/sticker.webp',
+        sound: { url: 'https://example.com/sticker-sound.ogg', mimetype: 'audio/ogg; codecs=opus' },
+      });
+      expect(mockEngine.sendStickerMessage).toHaveBeenCalledWith(
+        'test@c.us',
+        expect.objectContaining({
+          data: 'https://example.com/sticker.webp',
+          sound: { mimetype: 'audio/ogg; codecs=opus', data: 'https://example.com/sticker-sound.ogg' },
+        }),
+      );
+    });
+
+    it('normalises sound base64 and keeps its declared mimetype', async () => {
+      const audio = Buffer.from('OggS-fake-sound').toString('base64');
+      await service.sendSticker('sess-1', {
+        chatId: 'test@c.us',
+        base64: Buffer.from('fake-webp').toString('base64'),
+        mimetype: 'image/webp',
+        sound: { base64: `data:audio/ogg;base64,${audio}`, mimetype: 'audio/ogg; codecs=opus' },
+      });
+      expect(mockEngine.sendStickerMessage).toHaveBeenCalledWith(
+        'test@c.us',
+        expect.objectContaining({
+          sound: { mimetype: 'audio/ogg; codecs=opus', data: audio },
+        }),
+      );
+    });
+
+    it('rejects a sound over 1 MB before creating a message row or calling the engine', async () => {
+      const base64 = Buffer.alloc(1_000_001).toString('base64');
+      await expect(
+        service.sendSticker('sess-1', {
+          chatId: 'test@c.us',
+          url: 'https://example.com/sticker.webp',
+          sound: { base64, mimetype: 'audio/ogg; codecs=opus' },
+        }),
+      ).rejects.toBeInstanceOf(PayloadTooLargeException);
+      expect(mockEngine.sendStickerMessage).not.toHaveBeenCalled();
+      expect(repository.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a sound base64 without a mimetype before calling the engine', async () => {
+      await expect(
+        service.sendSticker('sess-1', {
+          chatId: 'test@c.us',
+          url: 'https://example.com/sticker.webp',
+          sound: { base64: Buffer.from('sound').toString('base64') },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockEngine.sendStickerMessage).not.toHaveBeenCalled();
+    });
   });
 
   // ── sendLocation ──────────────────────────────────────────────────

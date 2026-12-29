@@ -6,6 +6,8 @@ import {
   SendTextMessageDto,
   SendMediaMessageDto,
   SendAudioMessageDto,
+  SendStickerDto,
+  StickerSoundDto,
   SendAlbumMessageDto,
   SEND_ALBUM_BODY_EXAMPLES,
   SEND_TEXT_BODY_EXAMPLES,
@@ -115,7 +117,7 @@ describe('media route body examples', () => {
     ['send-video', SendMediaMessageDto, SEND_VIDEO_BODY_EXAMPLES],
     ['send-audio', SendAudioMessageDto, SEND_AUDIO_BODY_EXAMPLES],
     ['send-document', SendMediaMessageDto, SEND_DOCUMENT_BODY_EXAMPLES],
-    ['send-sticker', SendMediaMessageDto, SEND_STICKER_BODY_EXAMPLES],
+    ['send-sticker', SendStickerDto, SEND_STICKER_BODY_EXAMPLES],
   ];
 
   it.each(suites)('%s declares at least one example', (_route, _cls, examples) => {
@@ -136,6 +138,47 @@ describe('media route body examples', () => {
       const v = example.value as { url?: string; base64?: string };
       expect({ name, sources: [v.url, v.base64].filter(Boolean).length }).toEqual({ name, sources: 1 });
     }
+  });
+});
+
+describe('SendStickerDto sound', () => {
+  const base = { chatId: '628123456789@c.us', url: 'https://example.com/sticker.webp' };
+  const soundErrors = async (sound: unknown) =>
+    (await validateDto(SendStickerDto, { ...base, sound })).map(error => error.property);
+
+  it('accepts a sound URL or base64 with mimetype', async () => {
+    expect(await soundErrors({ url: 'https://example.com/s.ogg', mimetype: 'audio/ogg; codecs=opus' })).toEqual([]);
+    expect(await soundErrors({ base64: 'AAAA', mimetype: 'audio/mp4' })).toEqual([]);
+  });
+
+  it('does not require mimetype for a sound URL', async () => {
+    expect(await soundErrors({ url: 'https://example.com/s.m4a' })).toEqual([]);
+  });
+
+  it.each([
+    ['a string', 'https://example.com/s.ogg'],
+    ['an array', []],
+    ['an array with an object', [{ url: 'https://example.com/s.ogg' }]],
+  ])('refuses sound given as %s', async (_label, sound) => {
+    expect(await soundErrors(sound)).toContain('sound');
+  });
+
+  it('refuses a sound URL that is not http(s)', async () => {
+    expect(await soundErrors({ url: 'file:///etc/passwd' })).toContain('sound');
+  });
+
+  it('ignores a stale sound URL beside base64, as on the media routes', async () => {
+    expect(await soundErrors({ url: 'not a url', base64: 'AAAA', mimetype: 'audio/ogg' })).toEqual([]);
+  });
+
+  it('refuses a non-string sound base64 even when a URL is present', async () => {
+    expect(await soundErrors({ url: 'https://example.com/s.ogg', base64: ['x'] })).toContain('sound');
+  });
+
+  it('publishes the nested sound schema on the sticker DTO', () => {
+    expect(Reflect.getMetadata(DECORATORS.API_MODEL_PROPERTIES, SendStickerDto.prototype, 'sound')).toMatchObject({
+      type: StickerSoundDto,
+    });
   });
 });
 

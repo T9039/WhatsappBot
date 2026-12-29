@@ -6,6 +6,7 @@ import {
   EngineEventCallbacks,
   MessageResult,
   MediaInput,
+  StickerInput,
   FoundMessageMedia,
   IncomingMessage,
   InboundTicket,
@@ -783,7 +784,7 @@ export class WhatsAppWebJsAdapter implements IWhatsAppEngine {
     return this.messaging.sendContactMessage(chatPageId(chatId), contact);
   }
 
-  async sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
+  async sendStickerMessage(chatId: string, media: StickerInput): Promise<MessageResult> {
     checkPageIds(media.mentions);
     return this.messaging.sendStickerMessage(chatPageId(chatId), media);
   }

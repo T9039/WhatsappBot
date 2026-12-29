@@ -27,6 +27,8 @@ import {
   SendTextMessageDto,
   SendMediaMessageDto,
   SendAudioMessageDto,
+  SendStickerDto,
+  StickerSoundDto,
   SendAlbumMessageDto,
   MessageResponseDto,
   AlbumResponseDto,
@@ -36,9 +38,12 @@ import { assertBase64WithinMediaCap, resolveMediaBody, stripBase64DataUri } from
 import { clientFacingSsrfError } from '../../common/media/client-facing-ssrf-error';
 import { LINK_PREVIEW_THUMBNAIL_MAX_BYTES } from '../../common/media/load-remote-media';
 import { isMediaUrl, MEDIA_URL_MESSAGE } from '../../common/media/media-url';
+import { STICKER_SOUND_MAX_BYTES } from '../../common/media/sticker-sound';
 import {
   CustomLinkPreview,
   MediaInput,
+  StickerInput,
+  StickerSoundInput,
   IWhatsAppEngine,
   MessageResult,
 } from '../../engine/interfaces/whatsapp-engine.interface';
@@ -1114,7 +1119,7 @@ export class MessageSendService {
     return this.persistSentState(message, result);
   }
 
-  async sendSticker(sessionId: string, dto: SendMediaMessageDto): Promise<MessageResponseDto> {
+  async sendSticker(sessionId: string, dto: SendStickerDto): Promise<MessageResponseDto> {
     const {
       message,
       finalDto,
@@ -1133,7 +1138,7 @@ export class MessageSendService {
           media: { mimetype: finalDto.mimetype, filename: finalDto.filename, data: media.data },
         },
       }),
-      (d: SendMediaMessageDto) => this.buildMediaInput(d),
+      (d: SendStickerDto) => this.buildStickerInput(d),
     );
 
     let result: MessageResult;
@@ -1963,6 +1968,23 @@ export class MessageSendService {
       mentions: dto.mentions,
       quotedMessageId: dto.quotedMessageId,
     };
+  }
+
+  private buildStickerInput(dto: SendStickerDto): StickerInput {
+    const media = this.buildMediaInput(dto);
+    const sound = dto.sound ? this.buildStickerSoundInput(dto.sound) : undefined;
+    return sound ? { ...media, sound } : media;
+  }
+
+  private buildStickerSoundInput(sound: StickerSoundDto): StickerSoundInput {
+    const { mimetype, data } = resolveMediaBody(sound, {
+      fallbackMimetype: 'audio/ogg; codecs=opus',
+      requireMimetypeForBase64: true,
+      checkUrl: true,
+    });
+    const base64 = stripBase64DataUri(sound.base64);
+    if (base64) assertBase64WithinMediaCap(base64, STICKER_SOUND_MAX_BYTES);
+    return { mimetype, data };
   }
 
   /**

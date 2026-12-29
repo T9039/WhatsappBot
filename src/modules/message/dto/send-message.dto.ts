@@ -364,7 +364,18 @@ export const SEND_AUDIO_BODY_EXAMPLES = mediaBodyExample('https://example.com/au
 export const SEND_DOCUMENT_BODY_EXAMPLES = mediaBodyExample('https://example.com/report.pdf', {
   filename: 'report.pdf',
 });
-export const SEND_STICKER_BODY_EXAMPLES = mediaBodyExample('https://example.com/sticker.webp');
+export const SEND_STICKER_BODY_EXAMPLES = {
+  ...mediaBodyExample('https://example.com/sticker.webp'),
+  withSound: {
+    summary: 'Fetch a sticker and its sound from URLs (Baileys only)',
+    value: {
+      chatId: '628123456789@c.us',
+      url: 'https://example.com/sticker.webp',
+      mimetype: 'image/webp',
+      sound: { url: 'https://example.com/sticker-sound.ogg', mimetype: 'audio/ogg; codecs=opus' },
+    },
+  },
+};
 
 export const SEND_ALBUM_BODY_EXAMPLES = {
   fromUrls: {
@@ -416,6 +427,51 @@ export class SendAudioMessageDto extends SendMediaMessageDto {
   @IsOptional()
   @IsBoolean()
   ptt?: boolean;
+}
+
+/** Sound played with a sound sticker (Baileys only). Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds. */
+export class StickerSoundDto {
+  @ApiPropertyOptional({
+    description:
+      'Sticker sound URL (http/https): Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds. ' +
+      'Refused for channels, statuses and bot chats.',
+    example: 'https://example.com/sticker-sound.ogg',
+  })
+  @IsOptional()
+  // base64 wins when it holds data, as on the media routes, so a url next to it is not fetched and not checked.
+  @IsMediaUrl<StickerSoundDto>({ ignoreWhen: o => !!stripBase64DataUri(o.base64) })
+  url?: string;
+
+  @ApiPropertyOptional({
+    description: 'Sticker sound as base64, with or without a data: prefix. Wins over url. At most 1 MiB decoded.',
+  })
+  @IsOptional()
+  @ToStrictString()
+  @IsString()
+  base64?: string;
+
+  @ApiPropertyOptional({
+    description: 'Sticker sound MIME type (required when using base64)',
+    example: 'audio/ogg; codecs=opus',
+  })
+  @IsOptional()
+  @ToStrictString()
+  @IsString()
+  mimetype?: string;
+}
+
+export class SendStickerDto extends SendMediaMessageDto {
+  @ApiPropertyOptional({
+    type: StickerSoundDto,
+    description:
+      'Optional sound to play with the sticker (Baileys only). Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds. ' +
+      'Refused for channels, statuses and bot chats; whatsapp-web.js answers 501.',
+  })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => StickerSoundDto)
+  sound?: StickerSoundDto;
 }
 
 /** WhatsApp shows two photos or more as an album; the upper bound is the gateway's own. */

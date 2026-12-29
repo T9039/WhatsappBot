@@ -29,6 +29,8 @@ import {
   PollInput,
   Product,
   Quotable,
+  StickerInput,
+  StickerSoundInput,
 } from '../interfaces/whatsapp-engine.interface';
 import { wmexRefusalCode } from './baileys-channels';
 import { refusedStatusCode, toEngineParticipants } from './baileys-groups';
@@ -53,6 +55,7 @@ import {
 } from './baileys-message-mapper';
 import { LINK_PREVIEW_THUMBNAIL_MAX_BYTES, loadRemoteMediaBuffer } from '../../common/media/load-remote-media';
 import { filenameFromUrl } from '../../common/media/media-url';
+import { isStickerSoundFormat, STICKER_SOUND_MAX_BYTES } from '../../common/media/sticker-sound';
 import {
   BadRequestException,
   InternalServerErrorException,
@@ -77,6 +80,7 @@ import {
 } from '../../common/errors/engine-not-sent.error';
 import {
   canBePhoneNumber,
+  chatKind,
   isChannelJid,
   parseWaId,
   phoneDigits,
@@ -303,6 +307,45 @@ async function toPreviewJpeg(data: Buffer): Promise<Buffer> {
       ),
     );
   }
+}
+
+/** Refuse a sound sticker to the chats WhatsApp cannot carry one in, before any media work or lookup. */
+function assertStickerSoundRecipient(chatId: string): void {
+  const kind = chatKind(chatId);
+  const botJid = [chatId.endsWith('@c.us') ? chatId : `${phoneDigits(chatId)}@c.us`].some(id => {
+    const user = id.split('@')[0];
+    return /^(?:1313555\d{4}|131655500\d{2})$/.test(user);
+  });
+  if (kind === 'channel' || kind === 'status' || chatId.endsWith('@bot') || botJid) {
+    throw markNothingSent(new BadRequestException('Stickers with sound cannot be sent to channels, statuses or bots'));
+  }
+}
+
+/** Resolve and check the sound of a sound sticker before the socket sees it. */
+async function resolveStickerSound(sound: StickerSoundInput, sessionProxyUrl: string | undefined): Promise<Buffer> {
+  try {
+    const { data } = await resolveMediaBuffer(
+      { mimetype: sound.mimetype, data: sound.data },
+      sessionProxyUrl,
+      'audio/ogg; codecs=opus',
+      { maxBytes: STICKER_SOUND_MAX_BYTES },
+    );
+    if (!isStickerSoundFormat(data)) {
+      throw new BadRequestException('Sticker sound must be Ogg Opus or MP4/M4A audio');
+    }
+    return data;
+  } catch (error) {
+    throw markNothingSent(error);
+  }
+}
+
+/** Turn Baileys' own sound-sticker refusal (duration or recipient) into our 400 before anything goes out. */
+function stickerSoundRefusal(error: unknown): Error | undefined {
+  const boom = error as { isBoom?: unknown; output?: { statusCode?: unknown }; message?: unknown } | null;
+  if (boom?.isBoom !== true || boom.output?.statusCode !== 400 || typeof boom.message !== 'string') return undefined;
+  const message = boom.message.toLowerCase();
+  if (!message.startsWith('sticker sound') && !message.startsWith('stickers with sound')) return undefined;
+  return markNothingSent(new BadRequestException(boom.message));
 }
 
 async function toWebpSticker(data: Buffer, mimetype: string): Promise<Buffer> {
@@ -1227,20 +1270,27 @@ export class BaileysMessaging {
     return `${type === 'video' ? lib.CALL_VIDEO_PREFIX : lib.CALL_AUDIO_PREFIX}${token}`;
   }
 
-  async sendStickerMessage(chatId: string, media: MediaInput): Promise<MessageResult> {
+  async sendStickerMessage(chatId: string, media: StickerInput): Promise<MessageResult> {
     const socket = this.ensureReadyToSend();
     this.assertRecipientForm(chatId);
+    if (media.sound) assertStickerSoundRecipient(chatId);
     const { data, mimetype } = await resolveMediaBuffer(media, this.host.sessionProxyUrl());
     // A sticker has neither text nor caption, but stickerMessage carries a contextInfo like every
     // other content type, so a mention still tags the participant. The route accepts the field
-    // (send-sticker shares SendMediaMessageDto) and docs/06 lists it among the media sends that
+    // (SendStickerDto extends SendMediaMessageDto) and docs/06 lists it among the media sends that
     // take one, so dropping it here left a documented capability doing nothing.
-    return this.sendContent(
-      chatId,
-      { sticker: await toWebpSticker(data, mimetype), ...this.withMentions(media.mentions) },
-      await this.quoteOption(media.quotedMessageId, socket),
-      socket,
-    );
+    const sticker = await toWebpSticker(data, mimetype);
+    const sound = media.sound ? await resolveStickerSound(media.sound, this.host.sessionProxyUrl()) : undefined;
+    try {
+      return await this.sendContent(
+        chatId,
+        { sticker, ...(sound ? { sound } : {}), ...this.withMentions(media.mentions) },
+        await this.quoteOption(media.quotedMessageId, socket),
+        socket,
+      );
+    } catch (error) {
+      throw stickerSoundRefusal(error) ?? error;
+    }
   }
 
   async sendLocationMessage(chatId: string, location: LocationInput): Promise<MessageResult> {

@@ -20,6 +20,7 @@ import {
   SendTextMessageDto,
   SendMediaMessageDto,
   SendAudioMessageDto,
+  SendStickerDto,
   MessageResponseDto,
   SEND_TEXT_BODY_EXAMPLES,
   SEND_IMAGE_BODY_EXAMPLES,
@@ -517,7 +518,7 @@ export class MessageController {
   @RequireRole(ApiKeyRole.OPERATOR)
   @ApiOperation({ summary: 'Send a sticker message' })
   @ApiParam({ name: 'sessionId', description: 'Session ID' })
-  @ApiBody({ type: SendMediaMessageDto, examples: SEND_STICKER_BODY_EXAMPLES })
+  @ApiBody({ type: SendStickerDto, examples: SEND_STICKER_BODY_EXAMPLES })
   @ApiResponse({
     status: 201,
     description: 'Sticker sent',
@@ -525,20 +526,20 @@ export class MessageController {
   })
   @ApiResponse({ status: 409, description: ENGINE_NOT_READY_409 })
   @ApiResponse({ status: 404, description: QUOTED_MESSAGE_NOT_FOUND_404 })
-  @ApiResponse({ status: 400, description: `${RECIPIENT_UNREACHABLE_400} ${WWJS_STICKER_CONVERSION_400}` })
+  @ApiResponse({
+    status: 400,
+    description: `${RECIPIENT_UNREACHABLE_400} ${WWJS_STICKER_CONVERSION_400} A sound sticker needs Ogg Opus or MP4/M4A audio and cannot go to a channel, status or bot chat.`,
+  })
   @ApiResponse({
     status: 501,
-    description: `${CHANNEL_MEDIA_501} ${wwebjsRefuses501('a sticker to a status or broadcast list (`@broadcast`) either')}`,
+    description: `${CHANNEL_MEDIA_501} ${wwebjsRefuses501('a sticker to a status or broadcast list (`@broadcast`) either, or any sticker with sound')}`,
   })
   @ApiResponse({ status: 413, description: MEDIA_TOO_LARGE_413 })
   @ApiResponse({
     status: 503,
     description: `${MEDIA_URL_PROXY_503} ${SEND_503} ${WWJS_STICKER_CONVERSION_503}`,
   })
-  async sendSticker(
-    @Param('sessionId') sessionId: string,
-    @Body() dto: SendMediaMessageDto,
-  ): Promise<MessageResponseDto> {
+  async sendSticker(@Param('sessionId') sessionId: string, @Body() dto: SendStickerDto): Promise<MessageResponseDto> {
     return this.messageService.sendSticker(sessionId, dto);
   }
 

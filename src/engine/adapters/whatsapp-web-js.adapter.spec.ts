@@ -2634,6 +2634,20 @@ describe('WhatsAppWebJsAdapter channel-JID guard (#554 — wwebjs Channel lacks 
       expect(sendMessage).not.toHaveBeenCalled();
     });
 
+    it('rejects a sticker sound with 501 before calling the page', async () => {
+      const sendMessage = jest.fn();
+      const error = await readyAdapter({ sendMessage })
+        .sendStickerMessage(USER, {
+          mimetype: 'image/webp',
+          data: Buffer.from([1]).toString('base64'),
+          sound: { mimetype: 'audio/ogg; codecs=opus', data: Buffer.from('OggS').toString('base64') },
+        })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(EngineNotSupportedError);
+      expect((error as EngineNotSupportedError).getStatus()).toBe(501);
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
     it('still sends media on a user JID', async () => {
       const sendMessage = jest.fn().mockResolvedValue({ id: { _serialized: 'M1' }, timestamp: 1 });
       await expect(
