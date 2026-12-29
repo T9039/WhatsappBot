@@ -1054,7 +1054,13 @@ adapter boundary — none silently stubs.
   on it would make the same request succeed or fail depending on how the gateway was installed. A
   Baileys voice note's waveform and a Baileys video's inline preview do read their media through
   ffmpeg when the binary is there; without it (or past the preview's 10 s deadline) the note goes
-  out with flat bars and the video without a preview.
+  out with flat bars and the video without a preview. A sound sticker (Baileys only) adds an optional
+  `sound` request object: Baileys 7.3.1 accepts Ogg Opus or MP4/M4A audio up to 1 MB and 30 seconds,
+  uploads it as the sticker's `audioMessage` and wraps the message in `audioStickerMessage`; channels,
+  statuses and bot chats are refused with `400`. whatsapp-web.js 1.34.8 has no sound-sticker support
+  and the adapter answers `501` when `sound` is supplied. Sound is outbound-only here: inbound
+  `audioStickerMessage` is unwrapped and mapped to `sticker`, without downloading or storing its sound
+  separately.
 - **`deleteStatus` (baileys).** Baileys sends a status stanza, the revoke included, to exactly its
   `statusJidList`, so the revoke is addressed to the recipients the adapter remembered when it posted
   the status. It keeps them in memory for 24 hours, so a status this session did not post in the last

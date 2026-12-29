@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `429 SEND_PACING_LIMITED`, `reason: min_gap` and the rest of the gap in `retryAfterSeconds`; a bulk batch waits for
   the gap instead. The five SDKs carry `minGapMs`
   ([#2384](https://github.com/rmyndharis/OpenWA/issues/2384)). Thanks @tuandtb0801.
+- Sound stickers (Baileys): `POST /api/sessions/:sessionId/messages/send-sticker` accepts an optional `sound` object
+  (`url` or `base64`, with `mimetype` for base64) that plays with a sticker — Ogg Opus or MP4/M4A, at most 1 MB and
+  30 seconds, refused for channels, statuses and bots. whatsapp-web.js answers `501` for a sound sticker. The five
+  SDKs carry the optional field.
 
 ### Changed
 

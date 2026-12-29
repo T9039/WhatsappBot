@@ -165,7 +165,7 @@ OpenWA uses **two** timestamp representations — be careful which a field is:
 
 ### Media DTO (flat shape)
 
-All media send routes (`send-image`, `send-video`, `send-audio`, `send-document`, `send-sticker`) share one **flat** request DTO — `SendMediaMessageDto`. There is **no** nested `{ image: { url } }` wrapper; the media source fields sit at the top level of the body:
+All media send routes (`send-image`, `send-video`, `send-audio`, `send-document`, `send-sticker`) share one **flat** request DTO — `SendMediaMessageDto`. There is **no** nested `{ image: { url } }` wrapper; the media source fields sit at the top level of the body. `send-sticker` uses `SendStickerDto`, which extends `SendMediaMessageDto` with an optional nested `sound` object for a sound sticker (Baileys only; see `send-sticker`):
 
 | Field             | Type     | Required    | Constraints                                             | Description                                                                                                                                                                                                                           |
 | ----------------- | -------- | ----------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -180,6 +180,8 @@ All media send routes (`send-image`, `send-video`, `send-audio`, `send-document`
 | `ptt`             | boolean  | no          | JSON boolean; `send-audio` only (`SendAudioMessageDto`) | Send a voice note instead of an audio file. Without a `mimetype` it defaults to `audio/ogg; codecs=opus`                                                                                                                              |
 
 Provide `url` or `base64`; when both are given, `base64` is used. Omitting both, or supplying `base64` without `mimetype`, returns `400`, except on `send-audio` with `ptt: true`, which defaults the mimetype to `audio/ogg; codecs=opus`.
+
+`SendStickerDto` (on `send-sticker` only) adds an optional nested `sound` object — `{ url?, base64?, mimetype? }` — with the same one-source rule (base64 wins over url and requires `mimetype` for base64), SSRF checks, and a tighter 1 MB decoded cap. The sound must be Ogg Opus or MP4/M4A and at most 30 seconds. Sound stickers are Baileys-only: whatsapp-web.js answers `501`, and Baileys refuses channels, statuses and bot chats with `400`.
 
 A `url` that answers with a redirect (`301`, `302`, `303`, `307` or `308`) is followed, up to five hops, and every hop is checked as the first URL is: a hop to a blocked address is refused with `400` and `Destination address is not allowed` before any connection to it (a host named in `SSRF_ALLOWED_HOSTS` is exempt from that check at any hop). A chain of more than five hops, a hop from `https` to `http` (unless `PLUGIN_DOWNLOAD_ALLOW_INSECURE_REDIRECTS=true`) and a `Location` that carries credentials are refused with `400` and a fixed text. This applies to media sends, bulk items, status posts, group and profile pictures, media conversions and custom link preview images.
 
@@ -2536,7 +2538,9 @@ Send a contact card (vCard).
 
 #### POST /api/sessions/:sessionId/messages/send-sticker
 
-Send a sticker (by URL or base64; typically webp). Reuses `SendMediaMessageDto`. On Baileys a WebP is sent unchanged and any other raster `image/*` is converted to a 512x512 WebP first, keeping up to 500 animation frames; `image/svg+xml` is refused with `400`. On whatsapp-web.js a video is converted to an animated WebP by the gateway's own ffmpeg run (`FFMPEG_PATH`, else the one on the `PATH`; the Docker image ships one, and a host install needs one built with libwebp). At most `MEDIA_CONVERSION_CONCURRENCY` conversions run at once, with four times as many queued.
+Send a sticker (by URL or base64; typically webp). Uses `SendStickerDto` (all `SendMediaMessageDto` fields plus optional `sound`). On Baileys a WebP is sent unchanged and any other raster `image/*` is converted to a 512x512 WebP first, keeping up to 500 animation frames; `image/svg+xml` is refused with `400`. On whatsapp-web.js a video is converted to an animated WebP by the gateway's own ffmpeg run (`FFMPEG_PATH`, else the one on the `PATH`; the Docker image ships one, and a host install needs one built with libwebp). At most `MEDIA_CONVERSION_CONCURRENCY` conversions run at once, with four times as many queued.
+
+A `sound` object adds a sound track to the sticker on Baileys: Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds; it is refused with `400` for channels, statuses and bot chats. whatsapp-web.js has no sound-sticker support and answers `501` when `sound` is present. The sound is not stored in the message row; inbound sound stickers are stored as ordinary stickers.
 
 **Auth:** API key (OPERATOR)
 
@@ -2546,10 +2550,19 @@ Send a sticker (by URL or base64; typically webp). Reuses `SendMediaMessageDto`.
 | --------- | ------ | ----------- |
 | sessionId | string | Session ID  |
 
-**Request body** — `SendMediaMessageDto` (fields `chatId`, `url`, `base64`, `mimetype`, `filename`, `caption`, `mentions`, `quotedMessageId` — see `send-image`)
+**Request body** — `SendStickerDto` (all `SendMediaMessageDto` fields — `chatId`, `url`, `base64`, `mimetype`, `filename`, `caption`, `mentions`, `quotedMessageId` — plus optional nested `sound` object `{ url?, base64?, mimetype? }`)
 
 ```json
 { "chatId": "628123456789@c.us", "url": "https://example.com/sticker.webp", "mimetype": "image/webp" }
+```
+
+```json
+{
+  "chatId": "628123456789@c.us",
+  "url": "https://example.com/sticker.webp",
+  "mimetype": "image/webp",
+  "sound": { "url": "https://example.com/sticker-sound.ogg", "mimetype": "audio/ogg; codecs=opus" }
+}
 ```
 
 **Response** `201`
@@ -2558,7 +2571,7 @@ Send a sticker (by URL or base64; typically webp). Reuses `SendMediaMessageDto`.
 { "messageId": "true_628123456789@c.us_3EB0ABCD", "timestamp": 1719312000 }
 ```
 
-**Errors:** `400` media validation failure / (Baileys) media that is neither WebP nor an image that converts to one, or an animation with more than 500 frames / (whatsapp-web.js) media that is neither an image nor a video, or a video that ffmpeg refused (its reason is included; nothing was sent, the `Idempotency-Key` is freed) / a `url` that answers non-2xx or redirects to a destination blocked by SSRF protection, times out or cannot be reached / session not active / unknown body field; on Baileys, also a phone number WhatsApp reports as unregistered (nothing was sent, the `Idempotency-Key` is freed) · `401` missing/invalid API key · `403` key role below OPERATOR · `404` the `quotedMessageId` could not be resolved (see Quoted sends) · `413` base64 or downloaded media over the media cap (see §6.3) · `500` engine error · `409` conflict or engine not ready (retryable) · `501` not supported on the active engine, or (whatsapp-web.js) a sticker to a channel, `status@broadcast` or a broadcast list · `503` a `url` fetch through the session's egress proxy failed before any response, the proxy or the target at fault (retryable); on whatsapp-web.js, also when the ffmpeg of the host is missing, cannot run the video conversion, or the video sticker conversion queue is full (nothing was sent, the `Idempotency-Key` is freed, and the send breaker does not count it); on Baileys, also when the recipient lookup failed or timed out before the operation was sent (nothing reached WhatsApp, so a retry is safe), or when WhatsApp rate-limited the send (code 429: nothing was sent, the `Idempotency-Key` is freed) or timed out a query it awaits (code 408: the outcome is not proven, the key stays taken), or the connection closed before the message was written (nothing was sent, the `Idempotency-Key` is freed) · `422` the `Idempotency-Key` was already used for a different request (see [Idempotent sends](#idempotent-sends))
+**Errors:** `400` media validation failure / (Baileys) media that is neither WebP nor an image that converts to one, an animation with more than 500 frames, or a sound that is not Ogg Opus or MP4/M4A, is unreadable or exceeds 30 seconds, or is sent to a channel, status or bot chat / (whatsapp-web.js) media that is neither an image nor a video, or a video that ffmpeg refused (its reason is included; nothing was sent, the `Idempotency-Key` is freed) / a `url` (sticker or sound) that answers non-2xx or redirects to a destination blocked by SSRF protection, times out or cannot be reached / session not active / unknown body field; on Baileys, also a phone number WhatsApp reports as unregistered (nothing was sent, the `Idempotency-Key` is freed) · `401` missing/invalid API key · `403` key role below OPERATOR · `404` the `quotedMessageId` could not be resolved (see Quoted sends) · `413` base64 or downloaded media over the media cap, or a sticker sound over 1 MB (see §6.3) · `500` engine error · `409` conflict or engine not ready (retryable) · `501` not supported on the active engine, (whatsapp-web.js) a sticker to a channel, `status@broadcast` or a broadcast list, or any sticker with `sound` · `503` a `url` fetch through the session's egress proxy failed before any response, the proxy or the target at fault (retryable); on whatsapp-web.js, also when the ffmpeg of the host is missing, cannot run the video conversion, or the video sticker conversion queue is full (nothing was sent, the `Idempotency-Key` is freed, and the send breaker does not count it); on Baileys, also when the recipient lookup failed or timed out before the operation was sent (nothing reached WhatsApp, so a retry is safe), or when WhatsApp rate-limited the send (code 429: nothing was sent, the `Idempotency-Key` is freed) or timed out a query it awaits (code 408: the outcome is not proven, the key stays taken), or the connection closed before the message was written (nothing was sent, the `Idempotency-Key` is freed) · `422` the `Idempotency-Key` was already used for a different request (see [Idempotent sends](#idempotent-sends))
 
 #### POST /api/sessions/:sessionId/messages/send-poll
 
