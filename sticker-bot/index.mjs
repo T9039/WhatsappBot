@@ -41,17 +41,20 @@ const HELP_MENU = [
   '  -n, --name TEXT             alias for --caption',
   '  -q, --quote                 reply with the sticker (default)',
   '  --no-quote                  send the sticker standalone',
+  '  --sound                     attach audio: video sound track, or image reply to audio',
   '  -h, --help                  short usage',
   '',
   'How to send media:',
   '  • put !sticker in the image/video caption, or',
   '  • reply to an image or video with !sticker',
   '  • videos become animated WebP stickers (10 fps, up to 100 frames)',
+  '  • --sound on a video uses its audio; on an image, reply to an audio/voice note',
   '',
   'Examples:',
   `  @Bot ${HELP_COMMAND}`,
   '  !sticker -c "Good morning"',
   '  !s --caption="Salam" --no-quote',
+  '  !sticker --sound',
 ].join('\n');
 
 const apiUrl = (path) => `${BASE_URL}${path}`;
@@ -185,6 +188,11 @@ function learnBotIds(data) {
 // so re-encode at progressively lower quality until the file fits.
 const STICKER_TARGET_BYTES = 450 * 1024;
 const STICKER_HARD_MAX_BYTES = 500 * 1000;
+// Gateway/Baileys limits for sound stickers.
+const STICKER_SOUND_MAX_BYTES = 1_000_000;
+const STICKER_SOUND_MAX_SECONDS = 30;
+const STICKER_SOUND_MIMETYPE = 'audio/ogg; codecs=opus';
+const STICKER_SOUND_BITRATE = '64k';
 
 function runFfmpeg(input, { fps, frames, quality }) {
   return new Promise((resolve, reject) => {
@@ -251,6 +259,97 @@ function runFfmpeg(input, { fps, frames, quality }) {
   });
 }
 
+function runAudioFfmpeg(input) {
+  return new Promise((resolve, reject) => {
+    const ffmpeg = spawn('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'pipe:0',
+      '-vn',
+      '-map',
+      '0:a:0',
+      '-t',
+      String(STICKER_SOUND_MAX_SECONDS),
+      '-c:a',
+      'libopus',
+      '-b:a',
+      STICKER_SOUND_BITRATE,
+      '-vbr',
+      'on',
+      '-f',
+      'ogg',
+      'pipe:1',
+    ]);
+
+    const chunks = [];
+    let size = 0;
+    let stderr = '';
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+
+    ffmpeg.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > STICKER_SOUND_MAX_BYTES) {
+        fail(new Error('converted sticker sound is larger than 1 MB'));
+        ffmpeg.kill();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    ffmpeg.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    ffmpeg.on('error', (error) => fail(new Error(`ffmpeg is unavailable: ${error.message}`)));
+    ffmpeg.on('close', (code) => {
+      if (settled) return;
+      if (code !== 0) {
+        fail(new Error(`ffmpeg could not convert the audio (${code}): ${stderr.slice(-400)}`));
+        return;
+      }
+      const output = Buffer.concat(chunks);
+      if (!output.length) {
+        fail(new Error('ffmpeg produced no audio'));
+        return;
+      }
+      if (output.subarray(0, 4).toString('latin1') !== 'OggS' || !output.subarray(0, 512).includes('OpusHead')) {
+        fail(new Error('ffmpeg did not produce Ogg Opus audio'));
+        return;
+      }
+      settled = true;
+      console.log(`  sound: ${output.length} bytes (Ogg Opus, ${STICKER_SOUND_BITRATE})`);
+      resolve(output);
+    });
+    ffmpeg.stdin.on('error', () => {});
+    ffmpeg.stdin.end(input);
+  });
+}
+
+async function audioToStickerSound(input, noAudioMessage) {
+  try {
+    return await runAudioFfmpeg(input);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/matches no streams|does not contain any stream|does not contain any audio|invalid data found/i.test(message)) {
+      throw new Error(noAudioMessage);
+    }
+    throw error;
+  }
+}
+
+async function downloadMessageMedia(chatId, messageId) {
+  const mediaPath = `${sessionPath}/messages/${encodeURIComponent(chatId)}/${encodeURIComponent(messageId)}/media`;
+  const response = await api(mediaPath);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length) throw new Error('media download returned no bytes');
+  return { bytes, response };
+}
+
 async function videoToWebp(input) {
   const startQuality = Number(VIDEO_QUALITY) || 70;
   const attempts = [
@@ -292,12 +391,8 @@ async function stickerCommand(message, options) {
     return;
   }
 
-  const mediaPath = `${sessionPath}/messages/${encodeURIComponent(message.chatId)}/${encodeURIComponent(
-    mediaMessage.id,
-  )}/media`;
-  const response = await api(mediaPath);
-  let bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length) throw new Error('media download returned no bytes');
+  const { bytes: downloadedBytes, response } = await downloadMessageMedia(message.chatId, mediaMessage.id);
+  let bytes = downloadedBytes;
   if (bytes.length > MAX_BYTES) {
     await sendText(message.chatId, `Media too large (${bytes.length} bytes).`, message.id);
     return;
@@ -308,13 +403,34 @@ async function stickerCommand(message, options) {
   if (!mime || mime === 'application/octet-stream') {
     mime = String(mediaMessage.media?.mimetype || '').split(';')[0].trim();
   }
+  if (!mime.startsWith('image/') && !mime.startsWith('video/')) {
+    await sendText(message.chatId, '!sticker needs a raster image or a video.', message.id);
+    return;
+  }
+  if (mime === 'image/svg+xml') {
+    await sendText(message.chatId, '!sticker needs a raster image or a video.', message.id);
+    return;
+  }
+
+  let sound = null;
+  if (options.sound) {
+    if (mime.startsWith('video/')) {
+      sound = await audioToStickerSound(bytes, 'The video has no audio track to use with --sound.');
+    } else if (message.type === 'image' && message.quotedMessage?.id) {
+      const quoted = await downloadMessageMedia(message.chatId, message.quotedMessage.id);
+      if (quoted.bytes.length > MAX_BYTES) {
+        throw new Error(`Quoted audio too large (${quoted.bytes.length} bytes).`);
+      }
+      sound = await audioToStickerSound(quoted.bytes, 'The quoted message has no audio to use with --sound.');
+    } else {
+      throw new Error('--sound needs a video with audio, or an image sent as a reply to an audio or voice note.');
+    }
+  }
+
   if (mime.startsWith('video/')) {
     console.log(`  converting ${mime} video to animated WebP`);
     bytes = await videoToWebp(bytes);
     mime = 'image/webp';
-  } else if (!mime.startsWith('image/') || mime === 'image/svg+xml') {
-    await sendText(message.chatId, '!sticker needs a raster image or a video.', message.id);
-    return;
   }
 
   // Baileys converts any raster image/* to a 512x512 WebP at send time.
@@ -323,6 +439,9 @@ async function stickerCommand(message, options) {
     base64: bytes.toString('base64'),
     mimetype: mime,
     ...(options.caption ? { caption: options.caption } : {}),
+    ...(sound
+      ? { sound: { base64: sound.toString('base64'), mimetype: STICKER_SOUND_MIMETYPE } }
+      : {}),
   };
   // Quoting a video puts the videoMessage into the sticker's contextInfo; WhatsApp
   // then shows the broken/download placeholder instead of the sticker. Quotes to

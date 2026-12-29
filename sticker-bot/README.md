@@ -9,7 +9,7 @@ Tag the bot (`@Bot`) and send `!help` in a group to get the help menu. In a priv
 Commands start with `!` and use terminal-style flags:
 
 ```
-!sticker [-c|--caption TEXT] [-q|--quote] [--no-quote] [-h|--help]
+!sticker [-c|--caption TEXT] [-q|--quote] [--no-quote] [--sound] [-h|--help]
 !s       short form of !sticker
 ```
 
@@ -18,6 +18,7 @@ Commands start with `!` and use terminal-style flags:
 | `-c`, `--caption`, `-n`, `--name` `<text>` | Caption/metadata for the sticker (quote values with `"` or `'`) |
 | `-q`, `--quote` | Send the sticker as a reply (default) |
 | `--no-quote` | Send the sticker as a standalone message |
+| `--sound` | Attach sound: use a video's audio track, or an audio/voice note quoted by an image |
 | `-h`, `--help` | Reply with short usage |
 | `!help` | Full help menu (when the bot is @mentioned, or in a DM) |
 
@@ -34,6 +35,7 @@ Examples:
 !sticker
 !sticker -c "Good morning"
 !s --caption="Salam" --no-quote
+!sticker --sound
 !sticker --help
 ```
 
@@ -42,6 +44,15 @@ On Baileys, the gateway converts raster `image/*` to a 512×512 WebP sticker at 
 Video conversion can be tuned with `VIDEO_STICKER_FPS`, `VIDEO_STICKER_FRAMES`, and `VIDEO_STICKER_QUALITY`. The bot re-encodes at progressively lower quality until the WebP is under 450 KiB, because WhatsApp rejects animated stickers above 500 KB with a broken/download placeholder.
 
 The bot also patches the RIFF size field after encoding: ffmpeg writing WebP to stdout leaves it at zero, and WhatsApp rejects such files.
+
+### Sound stickers
+
+`--sound` attaches audio to a sticker (Baileys only on the gateway side):
+
+- On a **video** command, the bot extracts the video's own audio track.
+- On an **image** command, reply to an audio or voice note; the bot uses that quoted message's audio.
+
+The bot transcodes the audio with `ffmpeg` to Ogg Opus at 64 kbps, trims it to 30 seconds and keeps the result under 1 MB, matching WhatsApp's sound-sticker limits. A video with no audio track, an image not replying to audio, or a failed conversion gets a text reply explaining the problem.
 
 ## Setup
 

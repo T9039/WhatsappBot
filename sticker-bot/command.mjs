@@ -7,17 +7,19 @@ function commands() {
 
 export const USAGE = [
   'Sticker bot — terminal-style commands:',
-  '  !sticker [-c|--caption TEXT] [-q|--quote] [--no-quote]',
+  '  !sticker [-c|--caption TEXT] [-q|--quote] [--no-quote] [--sound]',
   '  !s       same command, short form',
   '',
   'Send an image with !sticker as its caption, or reply to an image with !sticker.',
+  'Add --sound on a video to use its audio track, or on an image sent as a reply to audio.',
   'Flags: -c/--caption text, -n/--name alias, -q/--quote reply (default),',
-  '       --no-quote send standalone, -h/--help this message.',
+  '       --no-quote send standalone, --sound attach audio, -h/--help this message.',
 ].join('\n');
 
 const FLAGS = {
   '-c': 'caption', '--caption': 'caption', '-n': 'caption', '--name': 'caption',
   '-q': 'quote', '--quote': 'quote', '--no-quote': 'no-quote',
+  '--sound': 'sound',
   '-h': 'help', '--help': 'help',
 };
 
@@ -68,7 +70,7 @@ export function parseCommand(body) {
   const commandIndex = tokens.findIndex((token) => commands().includes(token.toLowerCase()));
   if (commandIndex === -1) return null;
 
-  const options = { caption: undefined, quote: true, help: false };
+  const options = { caption: undefined, quote: true, help: false, sound: false };
   for (let i = commandIndex + 1; i < tokens.length; i += 1) {
     let key = tokens[i];
     let value = null;
@@ -85,6 +87,8 @@ export function parseCommand(body) {
       options.quote = true;
     } else if (flag === 'no-quote') {
       options.quote = false;
+    } else if (flag === 'sound') {
+      options.sound = true;
     } else if (flag === 'caption') {
       if (value === null) {
         const next = tokens[++i];
