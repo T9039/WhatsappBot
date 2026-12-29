@@ -11,7 +11,8 @@ export const USAGE = [
   '  !s       same command, short form',
   '',
   'Send an image with !sticker as its caption, or reply to an image with !sticker.',
-  'Add --sound on a video to use its audio track, or on an image sent as a reply to audio.',
+  'Add --sound on a video to use its audio track, or reply to an audio/voice note with',
+  'an image captioned !sticker --sound to use that quoted audio.',
   'Flags: -c/--caption text, -n/--name alias, -q/--quote reply (default),',
   '       --no-quote send standalone, --sound attach audio, -h/--help this message.',
 ].join('\n');
