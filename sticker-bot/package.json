@@ -1,0 +1,13 @@
+{
+  "name": "openwa-sticker-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Command-triggered image-to-sticker bot for OpenWA",
+  "scripts": {
+    "start": "node index.mjs"
+  },
+  "dependencies": {
+    "socket.io-client": "^4.8.4"
+  }
+}
