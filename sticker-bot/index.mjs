@@ -178,3 +178,172 @@ function learnBotIds(data) {
   if (isSamePhone(from) || String(from).endsWith('@lid')) botIds.add(from);
 }
 
+// Baileys' send-sticker route only accepts WebP or raster image/*; a video/* payload is
+// refused with 400. Convert locally to an animated WebP (already 512x512 so the gateway
+// passes the bytes through untouched). Frames are capped well below the gateway's 500 limit.
+// WhatsApp refuses animated stickers over 500 KB with a "cannot download" placeholder,
+// so re-encode at progressively lower quality until the file fits.
+const STICKER_TARGET_BYTES = 450 * 1024;
+const STICKER_HARD_MAX_BYTES = 500 * 1000;
+
+function runFfmpeg(input, { fps, frames, quality }) {
+  return new Promise((resolve, reject) => {
+    const ffmpeg = spawn('ffmpeg', [
+      '-hide_banner',
+      '-loglevel',
+      'error',
+      '-i',
+      'pipe:0',
+      '-vf',
+      `fps=${fps},scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2`,
+      '-c:v',
+      'libwebp',
+      '-quality',
+      String(quality),
+      '-loop',
+      '0',
+      '-frames:v',
+      String(frames),
+      '-an',
+      '-f',
+      'webp',
+      'pipe:1',
+    ]);
+
+    const chunks = [];
+    let size = 0;
+    let stderr = '';
+    let settled = false;
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    };
+
+    ffmpeg.stdout.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BYTES) {
+        fail(new Error('converted video sticker is too large'));
+        ffmpeg.kill();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    ffmpeg.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    ffmpeg.on('error', (error) => fail(new Error(`ffmpeg is unavailable: ${error.message}`)));
+    ffmpeg.on('close', (code) => {
+      if (settled) return;
+      if (code === 0) {
+        settled = true;
+        // ffmpeg writing WebP to stdout cannot seek back to patch the RIFF size, so it
+        // leaves bytes 4..8 as zero. WhatsApp rejects WebP with an invalid RIFF size.
+        const output = Buffer.concat(chunks);
+        output.writeUInt32LE(output.length - 8, 4);
+        resolve(output);
+      } else {
+        fail(new Error(`ffmpeg failed (${code}): ${stderr.slice(-400)}`));
+      }
+    });
+    ffmpeg.stdin.on('error', () => {});
+    ffmpeg.stdin.end(input);
+  });
+}
+
+async function videoToWebp(input) {
+  const startQuality = Number(VIDEO_QUALITY) || 70;
+  const attempts = [
+    { fps: VIDEO_FPS, frames: VIDEO_FRAMES, quality: startQuality },
+    { fps: VIDEO_FPS, frames: VIDEO_FRAMES, quality: 50 },
+    { fps: Math.max(5, VIDEO_FPS - 2), frames: Math.min(80, VIDEO_FRAMES), quality: 45 },
+    { fps: 6, frames: Math.min(60, VIDEO_FRAMES), quality: 35 },
+    { fps: 5, frames: Math.min(40, VIDEO_FRAMES), quality: 25 },
+  ];
+
+  let smallest = null;
+  for (const attempt of attempts) {
+    const bytes = await runFfmpeg(input, attempt);
+    if (!smallest || bytes.length < smallest.length) smallest = bytes;
+    if (bytes.length <= STICKER_TARGET_BYTES) {
+      console.log(`  sticker: ${bytes.length} bytes (${attempt.fps} fps, ${attempt.frames} frames, q${attempt.quality})`);
+      return bytes;
+    }
+  }
+  if (smallest.length <= STICKER_HARD_MAX_BYTES) {
+    console.log(`  sticker: using smallest ${smallest.length} bytes (above ${STICKER_TARGET_BYTES} target)`);
+    return smallest;
+  }
+  throw new Error(`video sticker is ${smallest.length} bytes; WhatsApp allows at most 500 KB`);
+}
+
+async function stickerCommand(message, options) {
+  // Two ways to invoke:
+  //   1. an image whose caption is "!sticker" / "!s" (with optional flags)
+  //   2. "!sticker" as a reply/quote to an earlier image
+  let mediaMessage = null;
+  if (message.type === 'image' || message.type === 'video') {
+    mediaMessage = message;
+  } else if (message.type === 'text' && message.quotedMessage?.id) {
+    mediaMessage = { id: message.quotedMessage.id, media: message.media };
+  }
+  if (!mediaMessage) {
+    await sendText(message.chatId, USAGE, message.id);
+    return;
+  }
+
+  const mediaPath = `${sessionPath}/messages/${encodeURIComponent(message.chatId)}/${encodeURIComponent(
+    mediaMessage.id,
+  )}/media`;
+  const response = await api(mediaPath);
+  let bytes = Buffer.from(await response.arrayBuffer());
+  if (!bytes.length) throw new Error('media download returned no bytes');
+  if (bytes.length > MAX_BYTES) {
+    await sendText(message.chatId, `Media too large (${bytes.length} bytes).`, message.id);
+    return;
+  }
+
+  // The stored response header is authoritative; a quoted reply has no media block of its own.
+  let mime = String(response.headers.get('content-type') || '').split(';')[0].trim();
+  if (!mime || mime === 'application/octet-stream') {
+    mime = String(mediaMessage.media?.mimetype || '').split(';')[0].trim();
+  }
+  if (mime.startsWith('video/')) {
+    console.log(`  converting ${mime} video to animated WebP`);
+    bytes = await videoToWebp(bytes);
+    mime = 'image/webp';
+  } else if (!mime.startsWith('image/') || mime === 'image/svg+xml') {
+    await sendText(message.chatId, '!sticker needs a raster image or a video.', message.id);
+    return;
+  }
+
+  // Baileys converts any raster image/* to a 512x512 WebP at send time.
+  const payload = {
+    chatId: message.chatId,
+    base64: bytes.toString('base64'),
+    mimetype: mime,
+    ...(options.caption ? { caption: options.caption } : {}),
+  };
+  // Quoting a video puts the videoMessage into the sticker's contextInfo; WhatsApp
+  // then shows the broken/download placeholder instead of the sticker. Quotes to
+  // text and image messages are fine, so only drop it for video captions.
+  const quotedMessageId = options.quote && message.type !== 'video' ? message.id : undefined;
+  const sendPath = `${sessionPath}/messages/send-sticker`;
+  const headers = { 'Content-Type': 'application/json', 'Idempotency-Key': randomUUID() };
+  try {
+    await api(sendPath, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...payload, quotedMessageId }),
+    });
+  } catch (error) {
+    // A quote can be unresolvable for a message the gateway did not store;
+    // retry as a standalone sticker rather than dropping the conversion.
+    if (!quotedMessageId || !String(error.message).includes('404')) throw error;
+    await api(sendPath, {
+      method: 'POST',
+      headers: { ...headers, 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify(payload),
+    });
+  }
+}
