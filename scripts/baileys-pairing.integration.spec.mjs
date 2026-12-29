@@ -211,8 +211,12 @@ test(
     assert.ok(sock.ws.isOpen);
   },
 );
-// WhatsApp delivers some accounts' contact statuses as a top-level <status> node. Unanswered, the server ends
-// the stream about 50 minutes later ("Stream Errored (ack)") and redelivers it on every reconnect.
+// WhatsApp delivers contacts' status updates as a <status> stanza shaped like a status@broadcast <message>.
+// Baileys 7.3.1 handles the top-level <status> itself (CB:status → handleStatus): only a status@broadcast,
+// group or newsletter sender may enter the message pipeline — any other sender (a contact) is NACKed with
+// 487 (ParsingError), so the server stops redelivering it. Through the pipeline, a status that decrypts is
+// answered with a delivery receipt class="status" (never an ack), an empty or expired one with a plain ack,
+// an undecryptable fresh one with a retry receipt, and one whose decode throws with a 500 NACK.
 const statusStanza = (attrs = {}) => ({
   tag: 'status',
   attrs: { id: 'fixture-status', from: '5511999999999@s.whatsapp.net', type: 'media', ...attrs },
@@ -228,32 +232,33 @@ async function until(predicate, what, timeout = 5000) {
   }
 }
 const settle = () => sleep(100);
-const ackFailures = errors => errors.filter(args => args[1] === "unexpected error in 'acking status stanza'");
-function collectAcks(server) {
-  const acks = [];
+function collectFrames(server, tag) {
+  const seen = [];
   server.on('fixture-frame', async frame => {
     try {
       const offset = frame.subarray(0, 2).toString() === 'WA' ? 7 : 3;
       const node = await decodeBinaryNode(frame.subarray(offset));
-      if (node.tag === 'ack') acks.push(node);
+      if (node.tag === tag) seen.push(node);
     } catch {}
   });
-  return acks;
+  return seen;
 }
+const collectAcks = server => collectFrames(server, 'ack');
+const collectReceipts = server => collectFrames(server, 'receipt');
 for (const [name, attrs] of [
   ['a live', {}],
   ['an offline', { offline: '1' }],
 ])
-  test(`${name} <status> stanza is acknowledged once, as class status`, { timeout: 10000 }, async t => {
+  test(`${name} <status> stanza from a contact JID is NACKed with 487`, { timeout: 10000 }, async t => {
     const { sock, creds, server, errors } = await boot(t);
     creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
     const acks = collectAcks(server);
     deliver(sock.ws, statusStanza(attrs));
-    await until(() => acks.length > 0, 'the ack');
+    await until(() => acks.length > 0, 'the nack');
     await settle();
     assert.deepEqual(
       acks.map(ack => ack.attrs),
-      [STATUS_ACK],
+      [{ ...STATUS_ACK, error: '487' }],
     );
     assert.equal(errors.length, 0);
   });
@@ -270,9 +275,9 @@ test('a <status> stanza from an ignored JID is acknowledged on the fast path', {
   );
   assert.equal(errors.length, 0);
 });
-for (const [name, config] of [
-  ['an ignored JID', { shouldIgnoreJid: () => true }],
-  ['a handled JID', {}],
+for (const [name, config, label] of [
+  ['an ignored JID', { shouldIgnoreJid: () => true }, 'error in handling received frame'],
+  ['a contact JID', {}, "unexpected error in 'processing status'"],
 ])
   test(`a failed ack of <status> from ${name} is reported, not thrown`, { timeout: 10000 }, async t => {
     const { sock, creds, errors } = await boot(t, config);
@@ -283,16 +288,21 @@ for (const [name, config] of [
     t.after(() => process.off('unhandledRejection', onUnhandled));
     await sock.ws.close();
     deliver(sock.ws, statusStanza());
-    await until(() => ackFailures(errors).length > 0, 'the reported ack failure');
+    await until(() => errors.some(args => args[1] === label), 'the reported ack failure');
     await settle();
-    assert.equal(ackFailures(errors).length, 1);
+    assert.equal(errors.filter(args => args[1] === label).length, 1);
     assert.deepEqual(unhandled, []);
   });
 // On the accounts observed, the <status> node is the status message itself under another tag: the poster in
 // `participant`, the content in an skmsg <enc>. The sender key travels in a <plaintext> child here, where a
 // real stanza wraps it in a pkmsg or msg <enc>; that pairwise layer is the library's own, the same for a <message>.
 const POSTER = '111111111111111@lid';
+// What the pipeline answers a decrypted status with: a delivery receipt class="status", never an ack. The
+// fixture runs on the default config, where sendActiveReceipts is off, so the receipt is type "inactive".
+const POSTED_RECEIPT = { id: 'fixture-status', to: 'status@broadcast', class: 'status', participant: POSTER, type: 'inactive' };
+// An empty or expired status (the fixture's fixed t is months old) is answered with a plain ack instead.
 const POSTED_ACK = { id: 'fixture-status', to: 'status@broadcast', class: 'status', participant: POSTER, type: 'text' };
+const RETRY_RECEIPT = { id: 'fixture-status', to: 'status@broadcast', class: 'status', participant: POSTER, type: 'retry' };
 const quiet = { level: 'silent', child: () => quiet, trace() {}, debug() {}, info() {}, warn() {}, error() {} };
 function memoryKeys() {
   const kept = {};
@@ -307,7 +317,6 @@ const postedAttrs = attrs => ({
   id: 'fixture-status',
   from: 'status@broadcast',
   participant: POSTER,
-  participant_pn: '5511999999999@s.whatsapp.net',
   type: 'text',
   t: '1794529090',
   ...attrs,
@@ -342,26 +351,29 @@ function collectUpserts(sock) {
 }
 // Longer than the 100 ms the library holds a buffered upsert, so a message that was coming has arrived.
 const flushed = () => sleep(400);
+const freshT = () => ({ t: String(Math.floor(Date.now() / 1000)) });
 for (const [name, attrs, type] of [
   ['a live', {}, 'notify'],
   ['an offline', { offline: '1' }, 'append'],
 ])
   test(
-    `${name} <status> from status@broadcast is delivered as a status message, then acknowledged once`,
+    `${name} <status> from status@broadcast is delivered as a status message, then answered with one receipt`,
     { timeout: 10000 },
     async t => {
       const { sock, creds, server, errors } = await boot(t, { keys: memoryKeys() });
       creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
       const acks = collectAcks(server);
+      const receipts = collectReceipts(server);
       const upserts = collectUpserts(sock);
       deliver(sock.ws, await postedStatus('fixture status', attrs));
-      await until(() => acks.length > 0, 'the ack');
+      await until(() => receipts.length > 0, 'the receipt');
       await until(() => upserts.length > 0, 'the status message');
       await settle();
       assert.deepEqual(
-        acks.map(ack => ack.attrs),
-        [POSTED_ACK],
+        receipts.map(receipt => receipt.attrs),
+        [POSTED_RECEIPT],
       );
+      assert.deepEqual(acks, [], 'a decrypted status is answered with a receipt, never an ack');
       assert.deepEqual(
         upserts.map(event => [event.type, event.messages.length]),
         [[type, 1]],
@@ -372,19 +384,18 @@ for (const [name, attrs, type] of [
         ['status@broadcast', POSTER, false, 'fixture-status'],
       );
       assert.equal(message.extendedTextMessage.text, 'fixture status');
-      // Learned from the stanza as from a <message>, so a session kept under the poster's number is found.
-      assert.equal(await sock.signalRepository.lidMapping.getPNForLID(POSTER), '5511999999999:0@s.whatsapp.net');
       assert.equal(errors.length, 0);
     },
   );
 test(
-  'a <status> that does not decrypt is acknowledged with no error code and delivers nothing',
+  'a <status> that has expired is acknowledged plain and delivers nothing',
   { timeout: 10000 },
   async t => {
     const { sock, creds, server, errors } = await boot(t, { keys: memoryKeys() });
     creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
     const acks = collectAcks(server);
     const upserts = collectUpserts(sock);
+    // The fixture's t is months old: a status older than 24 h is not retried, just acked.
     deliver(sock.ws, {
       tag: 'status',
       attrs: postedAttrs(),
@@ -397,49 +408,76 @@ test(
       [POSTED_ACK],
     );
     assert.deepEqual(upserts, []);
-    assert.equal(ackFailures(errors).length, 0);
   },
 );
-test('a <status> whose decoding throws is still acknowledged once', { timeout: 10000 }, async t => {
-  const keys = memoryKeys();
-  const { sock, creds, server, errors } = await boot(t, { keys });
+test(
+  'an undecryptable fresh <status> is answered with a retry receipt, not an ack',
+  { timeout: 10000 },
+  async t => {
+    const { sock, creds, server, errors } = await boot(t, { keys: memoryKeys() });
+    creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
+    const acks = collectAcks(server);
+    const receipts = collectReceipts(server);
+    const upserts = collectUpserts(sock);
+    deliver(sock.ws, {
+      tag: 'status',
+      attrs: postedAttrs(freshT()),
+      content: [{ tag: 'enc', attrs: { v: '2', type: 'skmsg' }, content: Buffer.from('no sender key opens this') }],
+    });
+    await until(() => receipts.length > 0, 'the retry receipt');
+    await flushed();
+    assert.deepEqual(
+      receipts.map(receipt => receipt.attrs),
+      [RETRY_RECEIPT],
+    );
+    assert.deepEqual(acks, [], 'the retry receipt already answers the stanza');
+    // The ciphertext stub is upserted so the retry is visible to the caller.
+    assert.deepEqual(
+      upserts.map(event => [event.type, event.messages.length]),
+      [['notify', 1]],
+    );
+    assert.equal(upserts[0].messages[0].messageStubType, proto.WebMessageInfo.StubType.CIPHERTEXT);
+  },
+);
+test('a <status> whose decode throws is NACKed with 500 and delivers nothing', { timeout: 10000 }, async t => {
+  const { sock, creds, server, errors } = await boot(t, { keys: memoryKeys() });
   creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
   const acks = collectAcks(server);
   const upserts = collectUpserts(sock);
-  const status = await postedStatus('fixture status');
-  keys.get = async () => {
-    throw new Error('key store is down');
-  };
-  deliver(sock.ws, status);
-  await until(() => acks.length > 0, 'the ack');
+  // A group <status> without participant fails decodeMessageNode before anything else runs.
+  deliver(sock.ws, {
+    tag: 'status',
+    attrs: { id: 'fixture-status', from: '120363000000000001@g.us', type: 'text', ...freshT() },
+    content: [{ tag: 'plaintext', attrs: {}, content: Buffer.from('x') }],
+  });
+  await until(() => acks.length > 0, 'the nack');
   await flushed();
   assert.deepEqual(
     acks.map(ack => ack.attrs),
-    [POSTED_ACK],
+    [{ id: 'fixture-status', to: '120363000000000001@g.us', class: 'status', error: '500', type: 'text' }],
   );
   assert.deepEqual(upserts, []);
-  assert.equal(errors.filter(args => args[1] === 'failed to decode status stanza').length, 1);
-  assert.equal(ackFailures(errors).length, 0);
+  assert.equal(errors.filter(args => args[1] === 'error in handling message').length, 1);
 });
 test(
-  'a <status> from a contact JID is acknowledged and not delivered as a direct message',
+  'a <status> from a contact JID is NACKed and not delivered as a direct message',
   { timeout: 10000 },
   async t => {
     const { sock, creds, server, errors } = await boot(t, { keys: memoryKeys() });
     creds.me = { id: 'fixture@s.whatsapp.net', name: 'fixture' };
     const acks = collectAcks(server);
     const upserts = collectUpserts(sock);
-    // Readable without a key, so only the shape keeps it out of the contact's chat.
+    // Readable without a key, so only the sender keeps it out of the contact's chat.
     const readable = proto.Message.encode({ conversation: 'fixture status' }).finish();
     deliver(sock.ws, {
       ...statusStanza({ type: 'text' }),
       content: [{ tag: 'plaintext', attrs: {}, content: readable }],
     });
-    await until(() => acks.length > 0, 'the ack');
+    await until(() => acks.length > 0, 'the nack');
     await flushed();
     assert.deepEqual(
       acks.map(ack => ack.attrs),
-      [{ ...STATUS_ACK, type: 'text' }],
+      [{ ...STATUS_ACK, type: 'text', error: '487' }],
     );
     assert.deepEqual(upserts, []);
     assert.equal(errors.length, 0);

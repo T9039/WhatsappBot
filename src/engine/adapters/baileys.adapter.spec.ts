@@ -5896,8 +5896,8 @@ describe('BaileysAdapter store-backed ops', () => {
   });
 
   // newsletterMetadata hands back the raw GraphQL node (parseNewsletterMetadata returns it as-is), nested
-  // under thread_metadata with string counts; only newsletterCreate flattens. Recorded live in
-  // scripts/patch-baileys-newsletter-create.spec.js.
+  // under thread_metadata with string counts; only newsletterCreate flattens. Recorded live against the
+  // pinned library when the newsletter-create parse fix was written; that fix now ships upstream.
   it('getChannelById maps the raw newsletterMetadata(jid) node → Channel (optionals only when present)', async () => {
     fakeSock.newsletterMetadata.mockResolvedValue({
       id: '120363N@newsletter',

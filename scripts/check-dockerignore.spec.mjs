@@ -49,7 +49,7 @@ test('a rule that drops any patcher the Dockerfile copies fails the gate', () =>
     name => name.startsWith('patch-') && name.endsWith('.js') && !name.endsWith('.spec.js'),
   );
   // Non-vacuity: an empty directory scan would pass every assertion below.
-  assert.ok(patchers.length >= 10, `expected the patchers to be found, saw ${patchers.length}`);
+  assert.ok(patchers.length >= 9, `expected the patchers to be found, saw ${patchers.length}`);
   for (const patcher of patchers) {
     const run = runGate(withRule(`scripts/${patcher}`));
     assert.equal(run.status, 1, `${patcher} is dropped by a rule and the gate passed`);

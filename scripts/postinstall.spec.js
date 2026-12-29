@@ -31,12 +31,7 @@ const EXPECTED_PATCHER_ORDER = [
   'patch-wwebjs-participant-arity.js',
   'patch-wwebjs-media-id.js',
   'patch-wwebjs-send-error.js',
-  'patch-baileys-appstate.js',
-  'patch-baileys-newsletter-create.js',
   'patch-baileys-pairing.js',
-  'patch-baileys-media-stream.js',
-  'patch-baileys-media-signal.js',
-  'patch-baileys-status-ack.js',
   'patch-baileys-event-buffer.js',
   'patch-wwebjs-puppeteer.js',
 ];
@@ -50,7 +45,6 @@ function makeRoot({
   readySyncPatcher = false,
   participantArityPatcher = false,
   baileysPatcher = false,
-  baileysNewsletterPatcher = false,
 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'openwa-postinstall-'));
   if (dashboard) fs.mkdirSync(path.join(root, 'dashboard'));
@@ -60,8 +54,7 @@ function makeRoot({
     statusPatcher ||
     readySyncPatcher ||
     participantArityPatcher ||
-    baileysPatcher ||
-    baileysNewsletterPatcher
+    baileysPatcher
   ) {
     fs.mkdirSync(path.join(root, 'scripts'));
   }
@@ -81,10 +74,7 @@ function makeRoot({
     fs.writeFileSync(path.join(root, 'scripts', 'patch-wwebjs-participant-arity.js'), '// stub\n');
   }
   if (baileysPatcher) {
-    fs.writeFileSync(path.join(root, 'scripts', 'patch-baileys-appstate.js'), '// stub\n');
-  }
-  if (baileysNewsletterPatcher) {
-    fs.writeFileSync(path.join(root, 'scripts', 'patch-baileys-newsletter-create.js'), '// stub\n');
+    fs.writeFileSync(path.join(root, 'scripts', 'patch-baileys-pairing.js'), '// stub\n');
   }
   return root;
 }

@@ -49,8 +49,9 @@ export function wmexRefusalCode(error: unknown): number | undefined {
 }
 
 /**
- * `thread_metadata` as newsletterMetadata actually returns it (recorded live in
- * scripts/patch-baileys-newsletter-create.spec.js). The .d.ts types it as the flattened create shape.
+ * `thread_metadata` as newsletterMetadata actually returns it (recorded live against the pinned
+ * library when the newsletter-create parse fix was written; that fix now ships upstream). The .d.ts
+ * types it as the flattened create shape.
  */
 interface RawNewsletterThread {
   name?: { text?: string } | null;

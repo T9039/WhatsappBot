@@ -1,7 +1,7 @@
 /**
  * Post-install hook (npm `postinstall`).
  *
- * Fifteen conditional steps, each skipped when its target is absent so the hook is a no-op where the
+ * Ten conditional steps, each skipped when its target is absent so the hook is a no-op where the
  * piece is missing (the Docker builder stage copies package*.json long before any source):
  *
  *   1. `npm ci` inside dashboard/ when dashboard/ exists: the dashboard carries its own lockfile and
@@ -23,23 +23,13 @@
  *      model's private id from the outgoing message so media sends work again, gated the same way.
  *   7. `node scripts/patch-wwebjs-send-error.js --best-effort` when present, making a failed send
  *      report what the page threw instead of `t: t`, gated the same way.
- *   8. `node scripts/patch-baileys-appstate.js --best-effort` when present, the app-state resync
- *      bound, gated the same way.
- *   9. `node scripts/patch-baileys-newsletter-create.js --best-effort` when present, the
- *      newsletter-create parse fix. Steps 8-14 are the Baileys patches. Every patcher runs whenever
- *      its script is present, whatever ENGINE_TYPE is set to.
- *  10. `node scripts/patch-baileys-pairing.js --best-effort` when present, preserving pre-login
+ *   8. `node scripts/patch-baileys-pairing.js --best-effort` when present, preserving pre-login
  *      notification ACKs and refreshing pairing credentials. A partial patch remains fatal.
- *  11. `node scripts/patch-baileys-media-stream.js --best-effort` when present, so an abandoned
- *      inbound media download cannot crash the process.
- *  12. `node scripts/patch-baileys-media-signal.js --best-effort` when present, forwarding
- *      `options.signal` into `getHttpStream`'s `fetch()` call so aborted downloads cancel promptly.
- *  13. `node scripts/patch-baileys-status-ack.js --best-effort` when present, decoding and
- *      acknowledging the top-level `<status>` stanza, so its status is delivered and the server stops
- *      ending the stream over it.
- *  14. `node scripts/patch-baileys-event-buffer.js --best-effort` when present, so the library's
- *      event buffer keeps every group update, history sync lid to phone pair and RSVP it holds.
- *  15. `node scripts/patch-wwebjs-puppeteer.js` when present. Browser teardown must use the
+ *      Steps 8-9 are the Baileys patches. Every patcher runs whenever its script is present,
+ *      whatever ENGINE_TYPE is set to.
+ *   9. `node scripts/patch-baileys-event-buffer.js --best-effort` when present, so the library's
+ *      event buffer keeps every history sync lid to phone pair and RSVP it holds.
+ *  10. `node scripts/patch-wwebjs-puppeteer.js` when present. Browser teardown must use the
  *      connected getter required by Puppeteer 25; an unknown source shape aborts the install.
  *
  * Structured with pure planning + injectable spawn, so the spec (scripts/postinstall.spec.js,
@@ -138,57 +128,12 @@ function planSteps(root, env = process.env) {
       options: { stdio: 'inherit', cwd: root, env: cleanEnv },
     });
   }
-  const baileysAppStatePatcher = path.join(root, 'scripts', 'patch-baileys-appstate.js');
-  if (fs.existsSync(baileysAppStatePatcher)) {
-    steps.push({
-      name: 'Baileys app-state resync bound (scripts/patch-baileys-appstate.js --best-effort)',
-      command: process.execPath,
-      args: [baileysAppStatePatcher, '--best-effort'],
-      options: { stdio: 'inherit', cwd: root, env: cleanEnv },
-    });
-  }
-  const baileysNewsletterPatcher = path.join(root, 'scripts', 'patch-baileys-newsletter-create.js');
-  if (fs.existsSync(baileysNewsletterPatcher)) {
-    steps.push({
-      name: 'Baileys newsletter-create parse fix (scripts/patch-baileys-newsletter-create.js --best-effort)',
-      command: process.execPath,
-      args: [baileysNewsletterPatcher, '--best-effort'],
-      options: { stdio: 'inherit', cwd: root, env: cleanEnv },
-    });
-  }
   const baileysPairingPatcher = path.join(root, 'scripts', 'patch-baileys-pairing.js');
   if (fs.existsSync(baileysPairingPatcher)) {
     steps.push({
       name: 'Baileys pairing refresh (scripts/patch-baileys-pairing.js --best-effort)',
       command: process.execPath,
       args: [baileysPairingPatcher, '--best-effort'],
-      options: { stdio: 'inherit', cwd: root, env: cleanEnv },
-    });
-  }
-  const baileysMediaStreamPatcher = path.join(root, 'scripts', 'patch-baileys-media-stream.js');
-  if (fs.existsSync(baileysMediaStreamPatcher)) {
-    steps.push({
-      name: 'Baileys media download stream fix (scripts/patch-baileys-media-stream.js --best-effort)',
-      command: process.execPath,
-      args: [baileysMediaStreamPatcher, '--best-effort'],
-      options: { stdio: 'inherit', cwd: root, env: cleanEnv },
-    });
-  }
-  const baileysMediaSignalPatcher = path.join(root, 'scripts', 'patch-baileys-media-signal.js');
-  if (fs.existsSync(baileysMediaSignalPatcher)) {
-    steps.push({
-      name: 'Baileys media download AbortSignal forwarding (scripts/patch-baileys-media-signal.js --best-effort)',
-      command: process.execPath,
-      args: [baileysMediaSignalPatcher, '--best-effort'],
-      options: { stdio: 'inherit', cwd: root, env: cleanEnv },
-    });
-  }
-  const baileysStatusAckPatcher = path.join(root, 'scripts', 'patch-baileys-status-ack.js');
-  if (fs.existsSync(baileysStatusAckPatcher)) {
-    steps.push({
-      name: 'Baileys status stanza ack (scripts/patch-baileys-status-ack.js --best-effort)',
-      command: process.execPath,
-      args: [baileysStatusAckPatcher, '--best-effort'],
       options: { stdio: 'inherit', cwd: root, env: cleanEnv },
     });
   }
