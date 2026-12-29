@@ -31,13 +31,14 @@ test('a WebM leaf that declares 32 GiB is rejected by music-metadata, not fatal 
       process.execPath,
       [
         '-e',
-        "import('music-metadata').then(mm => mm.parseFile(process.argv[1], { duration: true })).then(() => process.exit(0), () => process.exit(7))",
+        "import('music-metadata').then(mm => mm.parseFile(process.argv[1], { duration: true }).then(() => process.exit(0), () => process.exit(7)), () => process.exit(2))",
         file,
       ],
       { cwd: join(__dirname, '..'), encoding: 'utf8' },
     );
     assert.equal(child.signal, null, `the parser killed its process with ${child.signal}: ${child.stderr}`);
-    assert.ok([0, 7].includes(child.status), `unexpected exit ${child.status}: ${child.stderr}`);
+    assert.notEqual(child.status, 2, `music-metadata is not installed: ${child.stderr}`);
+    assert.equal(child.status, 7, `unexpected exit ${child.status}: ${child.stderr}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
