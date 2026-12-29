@@ -11,7 +11,6 @@ const {
   applyEventBufferPatch,
   isApplied,
   SITES,
-  GROUPS_FIND,
   RSVP_FIND,
   MARKER,
 } = require('./patch-baileys-event-buffer');
@@ -47,7 +46,6 @@ test('patched: every site rewritten once and marked once', t => {
   for (const [label, find, replace] of SITES) {
     assert.equal(count(patched, replace), 1, label);
   }
-  assert.equal(count(patched, 'if (!data.groupUpdates[id])'), 0);
   assert.equal(isApplied(dir), true);
 });
 
@@ -76,13 +74,8 @@ test('refuses a site that appears twice, writing nothing', t => {
   assert.equal(fs.readFileSync(file, 'utf8'), source);
 });
 
-/** A buffer that keeps all three itself, written differently from this patch. */
-const UPSTREAM = `        case 'groups.update':
-            for (const update of eventData) {
-                data.groupUpdates.push(update);
-            }
-            break;
-    map['messaging-history.set'] = { lidPnMappings: data.historySets.lidPnMappings };
+/** A buffer that keeps both lists itself, written differently from this patch. */
+const UPSTREAM = `    map['messaging-history.set'] = { lidPnMappings: data.historySets.lidPnMappings };
     msgUpdate.update.eventResponses = mergeEventResponses(msgUpdate.update, update);
 `;
 
@@ -90,23 +83,24 @@ test('stands down on a library that keeps every event itself, writing nothing an
   const { dir, file } = fakeBaileys(t, UPSTREAM);
   assert.deepEqual(applyEventBufferPatch(dir), {
     skipped: true,
-    reason: 'the library already keeps every buffered group update, history pair and RSVP',
+    reason: 'the library already keeps every buffered history pair and RSVP',
   });
   assert.equal(fs.readFileSync(file, 'utf8'), UPSTREAM);
   assert.equal(isApplied(dir), true);
 });
 
-test('a library that fixes only some of the three is refused as an unknown shape', t => {
-  // Still first-wins for groups, though the two lists are handled.
-  const source = UPSTREAM.replace('data.groupUpdates.push(update);', 'if (!data.groupUpdates[update.id]) {}');
-  const { dir, file } = fakeBaileys(t, source);
-  assert.throws(() => applyEventBufferPatch(dir), /expected exactly 1 groups\.update append site .* found 0/);
-  assert.equal(fs.readFileSync(file, 'utf8'), source);
-  assert.equal(isApplied(dir), false);
-  // And the other way: groups fixed upstream, the pairs still dropped.
-  const partial = fakeBaileys(t, shape().replace(GROUPS_FIND, "        case 'groups.update': break;"));
-  assert.throws(() => applyEventBufferPatch(partial.dir), /expected exactly 1 groups\.update append site .* found 0/);
-  assert.equal(isApplied(partial.dir), false);
+test('a library that fixes only one of the two lists is refused as an unknown shape', t => {
+  // The pairs are kept, the RSVPs still dropped.
+  const pairsOnly = UPSTREAM.split('\n')[0] + '\n';
+  const a = fakeBaileys(t, pairsOnly);
+  assert.throws(() => applyEventBufferPatch(a.dir), /expected exactly 1 history set append site .* found 0/);
+  assert.equal(fs.readFileSync(a.file, 'utf8'), pairsOnly);
+  assert.equal(isApplied(a.dir), false);
+  // And the other way: the RSVPs are kept, the pairs still dropped.
+  const rsvpsOnly = UPSTREAM.split('\n')[1] + '\n';
+  const b = fakeBaileys(t, rsvpsOnly);
+  assert.throws(() => applyEventBufferPatch(b.dir), /expected exactly 1 history set append site .* found 0/);
+  assert.equal(isApplied(b.dir), false);
 });
 
 test('a missing file is an error, and an unreadable tree reads as applied', t => {
@@ -152,19 +146,18 @@ async function loadBuffer(t, source) {
 function window(makeBuffer, emits, { buffered = true } = {}) {
   const ev = makeBuffer();
   const seen = {};
-  for (const name of ['groups.update', 'messaging-history.set', 'messages.update']) {
+  for (const name of ['messaging-history.set', 'messages.update']) {
     ev.on(name, value => (seen[name] = [...(seen[name] || []), value]));
   }
   if (buffered) ev.buffer();
-  for (const [name, value] of emits) ev.emit(name, value);
+  // The buffer merges into the objects it is handed, so each run needs its own copy.
+  for (const [name, value] of emits) ev.emit(name, structuredClone(value));
   if (buffered) ev.flush();
   ev.destroy();
   return seen;
 }
 
 const GROUP = '120363000000000001@g.us';
-const OTHER = '120363000000000002@g.us';
-const snapshot = { id: GROUP, subject: 'Old name', participants: [], creation: 1, subjectTime: 1, owner: 'o@lid' };
 const history = lidPnMappings => ({ chats: [], contacts: [], messages: [], lidPnMappings, syncType: 0, progress: 50 });
 const pair = n => ({ lid: `${n}@lid`, pn: `62${n}@s.whatsapp.net` });
 const eventKey = { remoteJid: GROUP, id: 'EVENT1', fromMe: true };
@@ -173,28 +166,6 @@ const rsvp = id => [
 ];
 
 const SCENARIOS = [
-  {
-    label: 'two changes of one group, and a change after a snapshot of it',
-    emits: [
-      ['groups.update', [{ id: GROUP, subject: 'New name' }]],
-      ['groups.update', [{ id: OTHER, announce: true }]],
-      ['groups.update', [{ id: GROUP, desc: 'New description' }]],
-      ['groups.update', [snapshot]],
-      ['groups.update', [{ id: GROUP, restrict: true }]],
-    ],
-    read: seen => seen['groups.update'].flat(),
-    pristine: [
-      { id: GROUP, subject: 'New name' },
-      { id: OTHER, announce: true },
-    ],
-    patched: [
-      { id: GROUP, subject: 'New name' },
-      { id: GROUP, desc: 'New description' },
-      snapshot,
-      { id: GROUP, restrict: true },
-      { id: OTHER, announce: true },
-    ],
-  },
   {
     label: 'the lid to phone pairs of two history syncs',
     emits: [
@@ -219,6 +190,25 @@ const SCENARIOS = [
         .map(({ update }) => [update.status, update.eventResponses.map(r => r.eventResponseMessageKey.id)]),
     pristine: [[3, ['RSVP3']]],
     patched: [[3, ['RSVP1', 'RSVP2', 'RSVP3']]],
+  },
+  {
+    label: 'a history chunk its own timestamp and fields after an earlier chat update',
+    emits: [
+      ['chats.update', [{ id: GROUP, conversationTimestamp: 200, unreadCount: 1, archived: true }]],
+      [
+        'messaging-history.set',
+        {
+          ...history([]),
+          chats: [{ id: GROUP, name: 'Chunk', conversationTimestamp: 100, unreadCount: 1 }],
+        },
+      ],
+    ],
+    read: seen =>
+      seen['messaging-history.set'].map(set =>
+        set.chats.map(chat => [chat.conversationTimestamp, chat.unreadCount, chat.name, chat.archived]),
+      ),
+    pristine: [[[200, 2, 'Chunk', true]]],
+    patched: [[[100, 2, 'Chunk', true]]],
   },
 ];
 
