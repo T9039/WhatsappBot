@@ -52,7 +52,7 @@ The bot also patches the RIFF size field after encoding: ffmpeg writing WebP to 
 - On a **video** command, the bot extracts the video's own audio track.
 - On an **image** command, reply to an audio or voice note; the bot uses that quoted message's audio.
 
-The bot transcodes the audio with `ffmpeg` to Ogg Opus at 64 kbps, trims it to 30 seconds and keeps the result under 1 MB, matching WhatsApp's sound-sticker limits. A video with no audio track, an image not replying to audio, or a failed conversion gets a text reply explaining the problem.
+The bot transcodes the audio with `ffmpeg` to mono 48 kHz Ogg Opus at 64 kbps, with gapless timestamps and stripped metadata, trims it to 30 seconds and keeps the result under 1 MB, matching WhatsApp's sound-sticker limits and iOS's stricter playback requirements. A video with no audio track, an image not replying to audio, or a failed conversion gets a text reply explaining the problem.
 
 ## Setup
 
