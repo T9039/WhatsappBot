@@ -323,6 +323,11 @@ services:
       - DOCKER_ALLOW_LOCAL_SOCKET=${DOCKER_ALLOW_LOCAL_SOCKET:-}
     volumes:
       - ./data:/app/data
+      # ca-certificates is skipped by --no-install-recommends and the rootfs is read-only,
+      # so HTTPS (WhatsApp Web in Chromium) fails without the host's cert bundle.
+      # /etc/ssl/certs/ca-certificates.crt is a symlink into /etc/ca-certificates, so both are needed.
+      - /etc/ssl/certs:/etc/ssl/certs:ro
+      - /etc/ca-certificates:/etc/ca-certificates:ro
     restart: unless-stopped
     # Same teardown budget as docker-compose.yml, which has the arithmetic: Docker's 10s default would
     # SIGKILL the container while an engine is still stopping.
