@@ -955,6 +955,18 @@ export interface SendProductDto {
   body?: string;
 }
 
+export interface SendStickerDto {
+  chatId: string;
+  url?: string;
+  base64?: string;
+  mimetype?: string;
+  filename?: string;
+  caption?: string;
+  mentions?: string[];
+  quotedMessageId?: string;
+  sound?: StickerSoundDto;
+}
+
 export interface SendTemplateMessageDto {
   chatId: string;
   templateId?: string;
@@ -1114,6 +1126,12 @@ export interface StatusResultDto {
   statusId: string;
   timestamp: string;
   expiresAt: string;
+}
+
+export interface StickerSoundDto {
+  url?: string;
+  base64?: string;
+  mimetype?: string;
 }
 
 export interface StoreMessageMediaResponseDto {

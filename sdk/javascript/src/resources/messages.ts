@@ -34,6 +34,7 @@ import type {
   SendAlbumRequest,
   SendAudioRequest,
   SendMediaRequest,
+  SendStickerRequest,
   StarMessageRequest,
   StoreMessageMediaResponse,
   UnpinMessageRequest,
@@ -102,8 +103,8 @@ export class MessagesResource {
     return this.client.sendMedia(sessionId, 'send-document', body, idempotencyKey);
   }
 
-  /** Send a sticker (url or base64). */
-  sendSticker(sessionId: string, body: SendMediaRequest, idempotencyKey?: string): Promise<MessageResponse> {
+  /** Send a sticker (url or base64), optionally with a sound track (Baileys only). */
+  sendSticker(sessionId: string, body: SendStickerRequest, idempotencyKey?: string): Promise<MessageResponse> {
     return this.client.sendMedia(sessionId, 'send-sticker', body, idempotencyKey);
   }
 

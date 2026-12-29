@@ -58,8 +58,8 @@ func (s *MessagesService) SendDocument(ctx context.Context, sessionID string, bo
 	return s.send(ctx, sessionID, "send-document", body)
 }
 
-// SendSticker sends a sticker.
-func (s *MessagesService) SendSticker(ctx context.Context, sessionID string, body SendMediaRequest) (*MessageResponse, error) {
+// SendSticker sends a sticker, optionally with a sound track (Baileys only).
+func (s *MessagesService) SendSticker(ctx context.Context, sessionID string, body SendStickerRequest) (*MessageResponse, error) {
 	return s.send(ctx, sessionID, "send-sticker", body)
 }
 

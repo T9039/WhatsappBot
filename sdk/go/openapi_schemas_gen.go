@@ -878,6 +878,18 @@ type OpenAPISendProductDto struct {
 	Body      *string `json:"body,omitempty"`
 }
 
+type OpenAPISendStickerDto struct {
+	ChatID          string                  `json:"chatId"`
+	URL             *string                 `json:"url,omitempty"`
+	Base64          *string                 `json:"base64,omitempty"`
+	Mimetype        *string                 `json:"mimetype,omitempty"`
+	Filename        *string                 `json:"filename,omitempty"`
+	Caption         *string                 `json:"caption,omitempty"`
+	Mentions        *[]string               `json:"mentions,omitempty"`
+	QuotedMessageID *string                 `json:"quotedMessageId,omitempty"`
+	Sound           *OpenAPIStickerSoundDto `json:"sound,omitempty"`
+}
+
 type OpenAPISendTemplateMessageDto struct {
 	ChatID       string          `json:"chatId"`
 	TemplateID   *string         `json:"templateId,omitempty"`
@@ -1037,6 +1049,12 @@ type OpenAPIStatusResultDto struct {
 	StatusID  string `json:"statusId"`
 	Timestamp string `json:"timestamp"`
 	ExpiresAt string `json:"expiresAt"`
+}
+
+type OpenAPIStickerSoundDto struct {
+	URL      *string `json:"url,omitempty"`
+	Base64   *string `json:"base64,omitempty"`
+	Mimetype *string `json:"mimetype,omitempty"`
 }
 
 type OpenAPIStoreMessageMediaResponseDto struct {

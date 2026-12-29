@@ -37,6 +37,7 @@ from ..types import (
     SendLocationRequest,
     SendAlbumRequest,
     SendAudioRequest,
+    SendStickerRequest,
     SendMediaRequest,
     SendPollRequest,
     SendTemplateRequest,
@@ -81,7 +82,7 @@ class MessagesResource:
     def send_document(self, session_id: str, body: SendMediaRequest, *, idempotency_key: str | None = None) -> MessageResponse:
         return self._send_media(session_id, "send-document", body, idempotency_key=idempotency_key)
 
-    def send_sticker(self, session_id: str, body: SendMediaRequest, *, idempotency_key: str | None = None) -> MessageResponse:
+    def send_sticker(self, session_id: str, body: SendStickerRequest, *, idempotency_key: str | None = None) -> MessageResponse:
         return self._send_media(session_id, "send-sticker", body, idempotency_key=idempotency_key)
 
     def _send_media(self, session_id: str, segment: str, body: SendMediaRequest, *, idempotency_key: str | None = None) -> MessageResponse:

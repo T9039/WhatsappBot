@@ -823,6 +823,18 @@ public final class OpenApiSchemas {
         String body
     ) {}
 
+    public record SendStickerDto(
+        String chatId,
+        String url,
+        String base64,
+        String mimetype,
+        String filename,
+        String caption,
+        List<String> mentions,
+        String quotedMessageId,
+        StickerSoundDto sound
+    ) {}
+
     public record SendTemplateMessageDto(
         String chatId,
         String templateId,
@@ -982,6 +994,12 @@ public final class OpenApiSchemas {
         String statusId,
         String timestamp,
         String expiresAt
+    ) {}
+
+    public record StickerSoundDto(
+        String url,
+        String base64,
+        String mimetype
     ) {}
 
     public record StoreMessageMediaResponseDto(

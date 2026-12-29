@@ -147,6 +147,8 @@ const MAPPINGS = {
     AlbumResponse: 'AlbumResponseDto',
     SendAlbumRequest: 'SendAlbumMessageDto',
     SendMediaRequest: 'SendMediaMessageDto',
+  SendStickerRequest: 'SendStickerDto',
+  StickerSoundRequest: 'StickerSoundDto',
     SendPollRequest: 'SendPollDto',
     SendProductRequest: 'SendProductDto',
     SendTemplateRequest: 'SendTemplateMessageDto',
@@ -249,11 +251,11 @@ const MAPPINGS = {
  * not: a floor left below its mapping let that many pairs be dropped with nothing failing.
  */
 const MINIMUM_MAPPED = {
-  'sdk/javascript/src/types.ts': 130,
+  'sdk/javascript/src/types.ts': 132,
   'dashboard/src/services/api.ts': 23,
-  'sdk/python/openwa/types.py': 141,
-  'sdk/go': 146,
-  'sdk/java': 147,
+  'sdk/python/openwa/types.py': 143,
+  'sdk/go': 148,
+  'sdk/java': 149,
 };
 
 /** Known drift, deliberately not gated yet — each line is a to-adjudicate follow-up. */
@@ -451,6 +453,8 @@ const PYTHON_MAPPING = {
   AlbumResponse: 'AlbumResponseDto',
   SendAlbumRequest: 'SendAlbumMessageDto',
   SendMediaRequest: 'SendMediaMessageDto',
+  SendStickerRequest: 'SendStickerDto',
+  StickerSoundRequest: 'StickerSoundDto',
   SendPollRequest: 'SendPollDto',
   SendProductRequest: 'SendProductDto',
   SendTemplateRequest: 'SendTemplateMessageDto',
@@ -599,6 +603,8 @@ const GO_MAPPING = {
   AlbumResponse: 'AlbumResponseDto',
   SendAlbumRequest: 'SendAlbumMessageDto',
   SendMediaRequest: 'SendMediaMessageDto',
+  SendStickerRequest: 'SendStickerDto',
+  StickerSoundRequest: 'StickerSoundDto',
   SendPollRequest: 'SendPollDto',
   SendProductRequest: 'SendProductDto',
   SendTemplateRequest: 'SendTemplateMessageDto',
@@ -751,6 +757,8 @@ const JAVA_MAPPING = {
   AlbumResponse: 'AlbumResponseDto',
   SendAlbumRequest: 'SendAlbumMessageDto',
   SendMediaRequest: 'SendMediaMessageDto',
+  SendStickerRequest: 'SendStickerDto',
+  StickerSoundRequest: 'StickerSoundDto',
   SendPollRequest: 'SendPollDto',
   SendProductRequest: 'SendProductDto',
   SendTemplateRequest: 'SendTemplateMessageDto',

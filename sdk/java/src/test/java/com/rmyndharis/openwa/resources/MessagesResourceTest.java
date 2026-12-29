@@ -32,6 +32,8 @@ import com.rmyndharis.openwa.model.AlbumItem;
 import com.rmyndharis.openwa.model.AlbumResponse;
 import com.rmyndharis.openwa.model.SendAlbumRequest;
 import com.rmyndharis.openwa.model.SendMediaRequest;
+import com.rmyndharis.openwa.model.SendStickerRequest;
+import com.rmyndharis.openwa.model.StickerSoundRequest;
 import com.rmyndharis.openwa.model.SendAudioRequest;
 import com.rmyndharis.openwa.model.SendPollRequest;
 import com.rmyndharis.openwa.model.SendTemplateRequest;
@@ -68,7 +70,8 @@ class MessagesResourceTest {
         sends.put("send-document", key -> client.messages.sendDocument(
             "s", SendMediaRequest.builder().chatId("c@c.us").base64("YQ==")
                 .mimetype("application/pdf").filename("a.pdf").build(), key));
-        sends.put("send-sticker", key -> client.messages.sendSticker("s", media, key));
+        sends.put("send-sticker", key -> client.messages.sendSticker(
+            "s", SendStickerRequest.builder().chatId("c@c.us").url("http://media").caption("caption").build(), key));
         sends.put("send-album", key -> client.messages.sendAlbum("s", new SendAlbumRequest("c@c.us", List.of(
             AlbumItem.builder().url("http://one").build(), AlbumItem.builder().url("http://two").build())), key));
         sends.put("send-location", key -> client.messages.sendLocation(
@@ -262,9 +265,11 @@ class MessagesResourceTest {
     void sendStickerResolvesToSendStickerPath() {
         tx.respond(200, MSG);
         client.messages.sendSticker(
-            "s", SendMediaRequest.builder().chatId("628@c.us").url("http://sticker-url").build());
+            "s", SendStickerRequest.builder().chatId("628@c.us").url("http://sticker-url")
+                .sound(StickerSoundRequest.builder().url("http://sound-url").build()).build());
         assertEquals("http://h/api/sessions/s/messages/send-sticker", tx.lastRequest().url());
         assertTrue(tx.lastRequest().body().contains("sticker-url"));
+        assertTrue(tx.lastRequest().body().contains("sound-url"));
     }
 
     @Test

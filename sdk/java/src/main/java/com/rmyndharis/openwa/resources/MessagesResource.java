@@ -29,6 +29,7 @@ import com.rmyndharis.openwa.model.SendContactRequest;
 import com.rmyndharis.openwa.model.SendLocationRequest;
 import com.rmyndharis.openwa.model.SendMediaRequest;
 import com.rmyndharis.openwa.model.SendAudioRequest;
+import com.rmyndharis.openwa.model.SendStickerRequest;
 import com.rmyndharis.openwa.model.SendPollRequest;
 import com.rmyndharis.openwa.model.SendTemplateRequest;
 import com.rmyndharis.openwa.model.SendTextRequest;
@@ -136,12 +137,12 @@ public final class MessagesResource {
         return sendMedia(sessionId, "send-document", body, idempotencyKey);
     }
 
-    /** Send a sticker (url or base64). */
-    public MessageResponse sendSticker(String sessionId, SendMediaRequest body) {
+    /** Send a sticker (url or base64), optionally with a sound track (Baileys only). */
+    public MessageResponse sendSticker(String sessionId, SendStickerRequest body) {
         return sendSticker(sessionId, body, null);
     }
 
-    public MessageResponse sendSticker(String sessionId, SendMediaRequest body, String idempotencyKey) {
+    public MessageResponse sendSticker(String sessionId, SendStickerRequest body, String idempotencyKey) {
         return sendMedia(sessionId, "send-sticker", body, idempotencyKey);
     }
 

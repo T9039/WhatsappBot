@@ -435,6 +435,20 @@ export interface SendAudioRequest extends SendMediaRequest {
   ptt?: boolean;
 }
 
+/** Sound attached to a sound sticker: Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds (Baileys only). */
+export interface StickerSoundRequest {
+  /** Sound URL (http/https). Mutually exclusive with `base64`; `base64` wins when both are present. */
+  url?: string;
+  /** Sound base64, with or without a data: prefix. Requires `mimetype`. */
+  base64?: string;
+  mimetype?: string;
+}
+
+export interface SendStickerRequest extends SendMediaRequest {
+  /** Optional sound to play with the sticker (Baileys only). */
+  sound?: StickerSoundRequest;
+}
+
 /** Nested media payload accepted by bulk sends; chatId lives on the parent and caption on content. */
 export interface BulkMediaRequest {
   url?: string;

@@ -553,6 +553,19 @@ class SendAudioRequest(SendMediaRequest):
     ptt: NotRequired[bool]
 
 
+class StickerSoundRequest(TypedDict, total=False):
+    """Sound attached to a sound sticker (Baileys only): Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds."""
+
+    url: str
+    base64: str
+    mimetype: str
+
+
+class SendStickerRequest(SendMediaRequest):
+    # Optional sound to play with the sticker (Baileys only).
+    sound: NotRequired[StickerSoundRequest]
+
+
 class BulkMediaRequest(TypedDict, total=False):
     """Nested bulk media; chatId lives on the parent and caption on content."""
 

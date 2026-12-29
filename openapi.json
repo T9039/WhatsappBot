@@ -6042,7 +6042,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SendMediaMessageDto"
+                "$ref": "#/components/schemas/SendStickerDto"
               },
               "examples": {
                 "fromUrl": {
@@ -6050,6 +6050,18 @@
                   "value": {
                     "chatId": "628123456789@c.us",
                     "url": "https://example.com/sticker.webp"
+                  }
+                },
+                "withSound": {
+                  "summary": "Fetch a sticker and its sound from URLs (Baileys only)",
+                  "value": {
+                    "chatId": "628123456789@c.us",
+                    "url": "https://example.com/sticker.webp",
+                    "mimetype": "image/webp",
+                    "sound": {
+                      "url": "https://example.com/sticker-sound.ogg",
+                      "mimetype": "audio/ogg; codecs=opus"
+                    }
                   }
                 }
               }
@@ -6068,7 +6080,7 @@
             }
           },
           "400": {
-            "description": "Baileys rejects a phone number reported as unregistered. The request was rejected before anything was sent. Among the causes: the recipient could not be addressed — WhatsApp reports no deliverable id for that `chatId`, which is how it says the number is not on WhatsApp — as well as body validation and a session that is not active. On whatsapp-web.js, also a video that ffmpeg refused (its reason is included): nothing was sent.",
+            "description": "Baileys rejects a phone number reported as unregistered. The request was rejected before anything was sent. Among the causes: the recipient could not be addressed — WhatsApp reports no deliverable id for that `chatId`, which is how it says the number is not on WhatsApp — as well as body validation and a session that is not active. On whatsapp-web.js, also a video that ffmpeg refused (its reason is included): nothing was sent. A sound sticker needs Ogg Opus or MP4/M4A audio and cannot go to a channel, status or bot chat.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6138,7 +6150,7 @@
             }
           },
           "501": {
-            "description": "Sending media to a channel (`<id>@newsletter`) is not supported by the whatsapp-web.js engine — the page method it needs was removed by a WhatsApp Web update. Text to a channel still works. whatsapp-web.js cannot send a sticker to a status or broadcast list (`@broadcast`) either; nothing is sent.",
+            "description": "Sending media to a channel (`<id>@newsletter`) is not supported by the whatsapp-web.js engine — the page method it needs was removed by a WhatsApp Web update. Text to a channel still works. whatsapp-web.js cannot send a sticker to a status or broadcast list (`@broadcast`) either, or any sticker with sound; nothing is sent.",
             "content": {
               "application/json": {
                 "schema": {
@@ -22958,6 +22970,90 @@
           "chatId",
           "contactName",
           "contactNumber"
+        ]
+      },
+      "StickerSoundDto": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Sticker sound URL (http/https): Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds. Refused for channels, statuses and bot chats.",
+            "example": "https://example.com/sticker-sound.ogg"
+          },
+          "base64": {
+            "type": "string",
+            "description": "Sticker sound as base64, with or without a data: prefix. Wins over url. At most 1 MiB decoded."
+          },
+          "mimetype": {
+            "type": "string",
+            "description": "Sticker sound MIME type (required when using base64)",
+            "example": "audio/ogg; codecs=opus"
+          }
+        }
+      },
+      "SendStickerDto": {
+        "type": "object",
+        "properties": {
+          "chatId": {
+            "type": "string",
+            "description": "WhatsApp chat ID",
+            "example": "628123456789@c.us",
+            "maxLength": 255
+          },
+          "url": {
+            "type": "string",
+            "description": "Media URL (http/https)",
+            "example": "https://example.com/image.jpg"
+          },
+          "base64": {
+            "type": "string",
+            "description": "Base64 encoded media data"
+          },
+          "mimetype": {
+            "type": "string",
+            "description": "Media MIME type (required when using base64)",
+            "example": "image/jpeg"
+          },
+          "filename": {
+            "type": "string",
+            "description": "Filename for the media. Only rendered on document sends. When omitted, a document sent by URL is named after the last part of the URL path, any other one 'file'",
+            "example": "image.jpg",
+            "maxLength": 255
+          },
+          "caption": {
+            "type": "string",
+            "description": "Caption for the media",
+            "example": "Check out this image!",
+            "maxLength": 1024
+          },
+          "mentions": {
+            "description": "WIDs to @mention (e.g. [\"62811@c.us\"]). The text/caption must also contain the @<number> token.",
+            "example": [
+              "628123456789@c.us"
+            ],
+            "maxItems": 1024,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "type": "array"
+          },
+          "quotedMessageId": {
+            "type": "string",
+            "description": "Quote an earlier message, turning this send into a reply. The id is engine-specific: whatsapp-web.js matches the serialized message id, Baileys matches the raw message key id and can only quote a message it has already stored. An id that cannot be resolved fails the send rather than delivering it unquoted.",
+            "example": "true_628123456789@c.us_3EB0ABCD"
+          },
+          "sound": {
+            "description": "Optional sound to play with the sticker (Baileys only). Ogg Opus or MP4/M4A, at most 1 MB and 30 seconds. Refused for channels, statuses and bot chats; whatsapp-web.js answers 501.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StickerSoundDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "chatId"
         ]
       },
       "SendPollDto": {

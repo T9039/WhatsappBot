@@ -94,6 +94,31 @@ type SendAudioRequest struct {
 	Mentions []string `json:"mentions,omitempty"`
 }
 
+// StickerSoundRequest is the sound attached to a sound sticker (Baileys only): Ogg Opus or
+// MP4/M4A, at most 1 MB and 30 seconds. Provide URL or Base64; Base64 wins when both are set and
+// requires Mimetype.
+type StickerSoundRequest struct {
+	URL      string `json:"url,omitempty"`
+	Base64   string `json:"base64,omitempty"`
+	Mimetype string `json:"mimetype,omitempty"`
+}
+
+// SendStickerRequest sends a sticker, optionally with a sound track (Baileys only). The media fields
+// are flattened rather than embedding SendMediaRequest, as with SendAudioRequest.
+type SendStickerRequest struct {
+	ChatID   string `json:"chatId"`
+	URL      string `json:"url,omitempty"`
+	Base64   string `json:"base64,omitempty"`
+	Mimetype string `json:"mimetype,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	Caption  string `json:"caption,omitempty"`
+	// QuotedMessageID quotes an earlier message, turning this send into a reply.
+	QuotedMessageID string `json:"quotedMessageId,omitempty"`
+	// WIDs to @mention; the caption must also contain the @<number> token.
+	Mentions []string             `json:"mentions,omitempty"`
+	Sound    *StickerSoundRequest `json:"sound,omitempty"`
+}
+
 // SendLocationRequest sends a location pin. ChatID/Latitude/Longitude required. A coordinate left
 // unset is sent as 0, a real place, and the gateway sends a pin there, so always set both.
 type SendLocationRequest struct {

@@ -248,6 +248,8 @@ namespace OpenWA\Generated;
  * @psalm-type SendPollDto = array{chatId: string, name: string, options: list<string>, allowMultipleAnswers?: bool, quotedMessageId?: string}
  * @phpstan-type SendProductDto array{chatId: string, productId: string, body?: string}
  * @psalm-type SendProductDto = array{chatId: string, productId: string, body?: string}
+ * @phpstan-type SendStickerDto array{chatId: string, url?: string, base64?: string, mimetype?: string, filename?: string, caption?: string, mentions?: list<string>, quotedMessageId?: string, sound?: StickerSoundDto}
+ * @psalm-type SendStickerDto = array{chatId: string, url?: string, base64?: string, mimetype?: string, filename?: string, caption?: string, mentions?: list<string>, quotedMessageId?: string, sound?: StickerSoundDto}
  * @phpstan-type SendTemplateMessageDto array{chatId: string, templateId?: string, templateName?: string, vars?: array<string, mixed>, mentions?: list<string>, linkPreview?: bool}
  * @psalm-type SendTemplateMessageDto = array{chatId: string, templateId?: string, templateName?: string, vars?: array<string, mixed>, mentions?: list<string>, linkPreview?: bool}
  * @phpstan-type SendTextMessageDto array{chatId: string, text: string, mentions?: list<string>, linkPreview?: bool, customLinkPreview?: CustomLinkPreviewDto, quotedMessageId?: string}
@@ -296,6 +298,8 @@ namespace OpenWA\Generated;
  * @psalm-type StatusMediaInput = array{url?: string, base64?: string, mimetype?: string}
  * @phpstan-type StatusResultDto array{statusId: string, timestamp: string, expiresAt: string}
  * @psalm-type StatusResultDto = array{statusId: string, timestamp: string, expiresAt: string}
+ * @phpstan-type StickerSoundDto array{url?: string, base64?: string, mimetype?: string}
+ * @psalm-type StickerSoundDto = array{url?: string, base64?: string, mimetype?: string}
  * @phpstan-type StoreMessageMediaResponseDto array{mimetype: string, sizeBytes?: int|float, filename?: string, fetched: bool}
  * @psalm-type StoreMessageMediaResponseDto = array{mimetype: string, sizeBytes?: int|float, filename?: string, fetched: bool}
  * @phpstan-type SubscribeChannelDto array{inviteCode: string}
